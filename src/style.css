@@ -217,3 +217,13 @@ button.add.rep{background:linear-gradient(135deg,#7c5cff66,#22d3ee55)}
 .held .hbtns{display:flex;gap:8px}.held .hb{min-height:38px;padding:0 16px;border-radius:12px;font-size:14px;font-weight:600;background:#ffffff1c;border:1px solid #ffffff22;color:var(--txt);display:inline-flex;align-items:center;cursor:pointer}.held .off{opacity:.5;pointer-events:none}
 .held .hhint{flex-basis:100%;margin:0;font-size:12px;color:var(--mut)}.held .hhint.bad{color:#ff7a90}
 .held:has(.hadd){flex-wrap:wrap}
+/* Notifications card (home) */
+.notif{background:#1a1f3dcc;border:1px solid #ffffff18;border-radius:22px;padding:14px 16px;margin-bottom:12px}
+.notif h2{font-size:18px;margin:0 0 6px}
+.notif .hint{margin:6px 0}
+.notif .send.wide{width:100%;height:48px;margin-top:6px}
+.notif .sw{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px}
+.notif .sw input{width:22px;height:22px;accent-color:var(--a);flex:none}
+.notif .sw.time{justify-content:space-between}
+.notif select{height:40px;border-radius:12px;border:1px solid #ffffff1f;background:#ffffff10;color:var(--txt);font-size:16px;padding:0 10px}
+.notif .nrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}

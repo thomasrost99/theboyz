@@ -1,0 +1,14 @@
+# The scheduled half of theboyz notifications (see ../functions/lib/pushdb.js runNudges). Deploy: `npx wrangler deploy` in this folder,
+# after `npx wrangler secret put VAPID_PRIVATE` and `... VAPID_SUBJECT` (same values as the Pages project). Cron times are UTC.
+name = "theboyz-push"
+main = "index.js"
+compatibility_date = "2025-01-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "theboyz"
+database_id = "1912819a-d10d-4be1-8dc7-986697d56435"

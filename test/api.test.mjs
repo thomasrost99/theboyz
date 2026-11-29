@@ -1,0 +1,146 @@
+// The push API and the two notifications against a real (in-memory) D1, with a local server standing in for the push service.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { getPlatformProxy } from "wrangler";
+import { b64u } from "../functions/lib/push.js";
+import { phone as newPhone, decrypt } from "./util.mjs";
+
+// The private key is a secret kept outside the repo (or in VAPID_PRIVATE); without it these tests are skipped.
+const keyFile = (process.env.LOCALAPPDATA || "") + "/SnoozeBot/theboyz/vapid.json";
+const priv = process.env.VAPID_PRIVATE || (existsSync(keyFile) ? JSON.parse(readFileSync(keyFile, "utf8")).private : null);
+const skip = !priv;
+
+let proxy, env, srv, port, got = [], status = 201;
+const waits = [];
+const ctxFor = (request) => ({ request, env, waitUntil: (p) => waits.push(p) });
+const flush = async () => { await Promise.all(waits.splice(0)); };
+const mod = {};
+
+before(async () => {
+  if (skip) return;
+  proxy = await getPlatformProxy({ configPath: fileURLToPath(new URL("../wrangler.toml", import.meta.url)), persist: false });
+  env = { ...proxy.env, VAPID_PRIVATE: priv, VAPID_SUBJECT: "https://theboyz.pages.dev", PUSH_ALLOW_LOCAL: "1" };
+  env.KV = undefined; // no legacy migration
+  srv = http.createServer((req, res) => {
+    const c = [];
+    req.on("data", (d) => c.push(d));
+    req.on("end", () => { got.push({ url: req.url, h: req.headers, body: Buffer.concat(c) }); res.statusCode = status; res.end(); });
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  port = srv.address().port;
+  for (const f of ["api", "auth", "push"]) mod[f] = await import(`../functions/${f}.js`);
+  mod.pushdb = await import("../functions/lib/pushdb.js");
+});
+after(async () => { srv?.close(); await proxy?.dispose(); });
+
+const j = async (f, body, token) => {
+  const req = new Request("http://x/" + f, { method: "POST", headers: token ? { authorization: "Bearer " + token } : {}, body: JSON.stringify(body) });
+  const r = await mod[f].onRequest(ctxFor(req));
+  return { status: r.status, body: await r.json() };
+};
+const signIn = async (i) => (await j("auth", { i, pin: "123" + i })).body.token;
+const phones = {}; // fake device keys by name
+async function phone(i, name) { // a fake device whose endpoint is our capture server
+  const ph = await newPhone(); phones[name] = ph;
+  return { endpoint: `http://127.0.0.1:${port}/${name}`, keys: { p256dh: b64u(ph.pub), auth: b64u(ph.auth) } };
+}
+const text = async (g) => JSON.parse(await decrypt(phones[g.url.slice(1)], new Uint8Array(g.body)));
+const tokens = {};
+const devs = {};
+
+test("subscribe: needs a token, rejects bad subscriptions, never leaks endpoints", { skip }, async () => {
+  for (const i of [0, 1, 2, 3]) tokens[i] = await signIn(i);
+  assert.equal((await j("push", { action: "state" })).status, 401);
+  for (const i of [0, 1, 2]) devs[i] = await phone(i, "p" + i);
+  assert.equal((await j("push", { action: "subscribe", sub: { endpoint: "https://evil.example.com/x", keys: { p256dh: "a", auth: "b" } } }, tokens[0])).status, 400);
+  assert.equal((await j("push", { action: "subscribe", sub: { endpoint: devs[0].endpoint } }, tokens[0])).status, 400);
+  for (const i of [0, 1, 2]) {
+    const r = await j("push", { action: "subscribe", sub: devs[i] }, tokens[i]);
+    assert.equal(r.body.on, true);
+    assert.deepEqual(r.body.prefs, { finish: true, nudge: true, time: "20:00", tz: "America/Chicago" }); // defaults
+    assert.ok(!JSON.stringify(r.body).includes("127.0.0.1"));
+  }
+  assert.equal((await j("push", { action: "state", endpoint: devs[1].endpoint }, tokens[1])).body.on, true);
+  assert.equal((await j("push", { action: "state", endpoint: devs[1].endpoint }, tokens[0])).body.on, false); // someone else's device
+  const GET = await mod.push.onRequest(ctxFor(new Request("http://x/push")));
+  assert.match((await GET.json()).key, /^B[\w-]{86}$/);
+});
+
+test("settings: toggles and time are per person and validated", { skip }, async () => {
+  const r = await j("push", { action: "prefs", nudge: false, time: "21:30", tz: "America/New_York" }, tokens[1]);
+  assert.deepEqual(r.body.prefs, { finish: true, nudge: false, time: "21:30", tz: "America/New_York" });
+  const bad = await j("push", { action: "prefs", time: "25:99", tz: "Nope/Nope", finish: "yes" }, tokens[1]);
+  assert.deepEqual(bad.body.prefs, { finish: true, nudge: false, time: "21:30", tz: "America/New_York" }); // unchanged
+  assert.equal((await j("push", { action: "state" }, tokens[0])).body.prefs.time, "20:00"); // Tommy untouched
+  await j("push", { action: "prefs", nudge: true, time: "20:00", tz: "America/Chicago" }, tokens[1]);
+});
+
+test("test notification goes only to the caller's own device", { skip }, async () => {
+  got = [];
+  assert.equal((await j("push", { action: "test", endpoint: devs[1].endpoint }, tokens[0])).status, 404); // not Tommy's device
+  assert.equal(got.length, 0);
+  const r = await j("push", { action: "test", endpoint: devs[0].endpoint }, tokens[0]);
+  assert.equal(r.body.ok, true);
+  assert.equal(got.length, 1); assert.equal(got[0].url, "/p0");
+  assert.equal((await text(got[0])).b, "Test for Tommy: notifications work ✅");
+  assert.match(got[0].h.authorization, /^vapid t=.+, k=B/); assert.equal(got[0].h["content-encoding"], "aes128gcm"); assert.ok(got[0].h.ttl);
+});
+
+test("finishing a day pushes to the other people only, honoring their switch", { skip }, async () => {
+  await j("push", { action: "prefs", finish: false }, tokens[2]); // Rob opts out of finish pings
+  got = [];
+  const r = await j("api", { day: 31, on: true }, tokens[1]); // Hayden finishes Day 31
+  assert.equal(r.status, 200); await flush();
+  assert.deepEqual(got.map((g) => g.url), ["/p0"]); // not Hayden (the actor), not Rob (off)
+  assert.deepEqual(await text(got[0]), { t: "Boyz 100", b: "Hayden finished Day 31 ✅", tag: "done-1", url: "/#1" });
+  got = []; await j("api", { day: 31, on: true }, tokens[1]); await flush(); // the same day again is not a new finish
+  assert.equal(got.length, 0);
+  await j("push", { action: "prefs", finish: true }, tokens[2]);
+});
+
+test("partial reps that complete a day also notify; a push failure never breaks the check-off", { skip }, async () => {
+  got = []; status = 500;
+  for (const ex of ["push", "sit", "pull"]) await j("api", { action: "rep", day: 7, ex, n: 7 }, tokens[2]);
+  await flush();
+  assert.deepEqual(got.map((g) => g.url).sort(), ["/p0", "/p1"]);
+  assert.equal((await j("api", {}, tokens[2])).body.days[2][6], true);
+  status = 201;
+});
+
+test("410 from the push service forgets that device", { skip }, async () => {
+  status = 410; got = [];
+  await j("api", { day: 40, on: true }, tokens[0]); await flush();
+  assert.ok(got.length >= 1);
+  status = 201;
+  const left = (await env.DB.prepare("SELECT endpoint FROM push").all()).results.map((r) => r.endpoint.split("/").pop());
+  assert.ok(!left.includes("p1") && !left.includes("p2") && left.includes("p0"), left.join());
+});
+
+test("nudge: once per local day, only to people with nothing finished today", { skip }, async () => {
+  const D = env.DB;
+  for (const i of [1, 2]) await j("push", { action: "subscribe", sub: devs[i] }, tokens[i]); // bring them back
+  await D.prepare("DELETE FROM nudged").run();
+  await D.prepare("UPDATE days SET at=?").bind(Date.parse("2026-11-28T12:00:00Z")).run(); // everyone's finishes were "yesterday"
+  await D.prepare("UPDATE days SET at=? WHERE i=2 AND day=7").bind(Date.parse("2026-11-30T01:00:00Z")).run(); // Rob finished at 7 PM Nov 29
+  const eight = Date.parse("2026-11-30T02:00:00Z"); // 8:00 PM Nov 29 in Chicago
+  got = [];
+  assert.deepEqual(await mod.pushdb.runNudges(env, D, eight - 15 * 60000), []); // 7:45 PM: too early
+  assert.deepEqual((await mod.pushdb.runNudges(env, D, eight)).sort(), [0, 1]); // Tommy and Hayden; Rob already finished today
+  assert.deepEqual(got.map((g) => g.url).sort(), ["/p0", "/p1"]);
+  const ms = await Promise.all(got.map(text));
+  assert.deepEqual(ms.map((m) => m.b), ["Day 1 is still open. 4 hours left.", "Day 1 is still open. 4 hours left."]); // next unfinished day
+  assert.deepEqual(await mod.pushdb.runNudges(env, D, eight + 15 * 60000), []); // next tick: no repeat
+  assert.equal(got.length, 2);
+  assert.deepEqual((await mod.pushdb.runNudges(env, D, eight + 86400000)).sort(), [0, 1, 2]); // tomorrow it is due again
+});
+
+test("nudge off switch and unsubscribing stop it; only the owner can remove a device", { skip }, async () => {
+  await env.DB.prepare("DELETE FROM nudged").run();
+  await j("push", { action: "prefs", nudge: false }, tokens[0]);
+  await j("push", { action: "unsubscribe", endpoint: devs[2].endpoint }, tokens[1]); // Hayden can't remove Rob's phone
+  await j("push", { action: "unsubscribe", endpoint: devs[1].endpoint }, tokens[1]);
+  assert.deepEqual(await mod.pushdb.runNudges(env, env.DB, Date.parse("2026-12-05T02:30:00Z")), [2]);
+});

@@ -2,15 +2,17 @@
 // Anyone can read; only the signed-in person can change their own days.
 import { json, who, hasPins, NAMES } from "./lib/auth.js";
 import { db } from "./lib/db.js";
+import { notifyFinish } from "./lib/pushdb.js";
 
 const rep = (v) => (v === null || v === undefined || v === "" ? null : Math.max(0, Math.min(9999, parseInt(v, 10) || 0)));
 
 // A day was just checked off for the first time: add its "finished" post to the board. Only called for new
 // check-offs (never a backfill); INSERT OR IGNORE keeps it to one post per person per day.
-async function cheer(D, me, day) {
+async function cheer(D, env, wait, me, day) {
   const { results } = await D.prepare("SELECT day FROM days WHERE i=?").bind(me).all();
   const n = results.length, reps = results.reduce((t, r) => t + r.day, 0);
   await D.prepare("INSERT OR IGNORE INTO cheers(i,day,ts,n,reps) VALUES(?,?,?,?,?)").bind(me, day, Date.now(), n, reps).run();
+  wait(notifyFinish(env, D, me, day, n).catch(() => {})); // tell the others; never let a push problem fail the check-off
 }
 
 const EX = ["push", "sit", "pull"];
@@ -22,7 +24,9 @@ async function totals(D, me, day) {
   return t;
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest(ctx) {
+  const { request, env } = ctx;
+  const wait = (p) => (ctx.waitUntil ? ctx.waitUntil(p) : p);
   const D = await db(env);
   if (request.method === "POST") {
     const me = await who(request, env);
@@ -43,17 +47,17 @@ export async function onRequest({ request, env }) {
           if (EX.every((e) => t[e] >= day)) {
             const r = await D.prepare("INSERT OR IGNORE INTO days(i,day,push,sit,pull,at) VALUES(?,?,?,?,?,?)")
               .bind(me, day, Math.min(9999, t.push), Math.min(9999, t.sit), Math.min(9999, t.pull), Date.now()).run();
-            if (r.meta?.changes) await cheer(D, me, day);
+            if (r.meta?.changes) await cheer(D, env, wait, me, day);
           }
         }
       } else if (b.action === "log") { // log (or clear) the actual reps; makes the day done
         const isNew = !(await D.prepare("SELECT 1 x FROM days WHERE i=? AND day=?").bind(me, day).first());
         await D.prepare("INSERT INTO days(i,day,push,sit,pull,at) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(i,day) DO UPDATE SET push=?3,sit=?4,pull=?5")
           .bind(me, day, rep(b.push), rep(b.sit), rep(b.pull), Date.now()).run();
-        if (isNew) await cheer(D, me, day);
+        if (isNew) await cheer(D, env, wait, me, day);
       } else if (b.on) {
         const r = await D.prepare("INSERT OR IGNORE INTO days(i,day,at) VALUES(?,?,?)").bind(me, day, Date.now()).run();
-        if (r.meta?.changes) await cheer(D, me, day);
+        if (r.meta?.changes) await cheer(D, env, wait, me, day);
       } else {
         // Unchecking removes the day's finish post (and the reactions on it); checking it again makes one fresh post.
         await D.batch([

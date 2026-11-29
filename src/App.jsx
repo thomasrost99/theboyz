@@ -5,6 +5,8 @@ import Stats from "./Stats.jsx";
 import Graph from "./Graph.jsx";
 import Today from "./Today.jsx";
 import Beer from "./Beer.jsx";
+import Notify from "./Notify.jsx";
+import { leavePush } from "./push.js";
 import PhotoPrompt, { seen, markSeen } from "./PhotoPrompt.jsx";
 import { useScrollLock } from "./lock.js";
 import { holdPhoto, getHeld, dropHeld, heldDays } from "./held.js";
@@ -308,7 +310,7 @@ export default function App() {
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 3200); return () => clearTimeout(t); } }, [toast]);
 
   const signIn = (i, t) => { try { localStorage.setItem("me", i); localStorage.setItem("tok", t); } catch {} setMe(i); setView(null); };
-  const signOut = () => { try { localStorage.removeItem("me"); localStorage.removeItem("tok"); } catch {} setMe(null); setView(null); history.replaceState(null, "", location.pathname); };
+  const signOut = () => { leavePush(tok()); try { localStorage.removeItem("me"); localStorage.removeItem("tok"); } catch {} setMe(null); setView(null); history.replaceState(null, "", location.pathname); };
   useEffect(() => { window.addEventListener("boyz-auth", signOut); return () => window.removeEventListener("boyz-auth", signOut); });
   const shell = (kids) => (
     <>
@@ -420,6 +422,7 @@ export default function App() {
       </div>
       <div className="meline">You're <b>{s.names[me]}</b> · <a onClick={signOut}>sign out</a></div>
     </div>
+    <Notify me={me} token={tok()} lost={lost} />
     {order.map((i, rank) => {
       const c = count(s.days[i]), t = title(c);
       return (

@@ -1,0 +1,5 @@
+# Names only. Real values: secrets (never committed). VAPID_PRIVATE = base64url private key of the pair whose public key is in functions/lib/push.js.
+VAPID_PRIVATE=
+VAPID_SUBJECT=https://theboyz.pages.dev
+# Local testing only (lets push endpoints be http://127.0.0.1):
+PUSH_ALLOW_LOCAL=1
