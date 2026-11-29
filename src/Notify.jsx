@@ -9,6 +9,7 @@ export default function Notify({ me, token, lost }) {
   const [prefs, setPrefs] = useState(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const key = useRef(null), reg = useRef(null); // fetched ahead: iOS wants requestPermission to be the first thing a tap does
   useEffect(() => {
     if (kind !== "ready") return;
@@ -24,10 +25,22 @@ export default function Notify({ me, token, lost }) {
     })().catch(() => {});
     return () => { live = false; };
   }, [kind, token, me]);
-  if (kind === "unsupported") return <div className="notif"><h2>🔔 Notifications</h2><p className="hint left">This browser can't do notifications.</p></div>;
-  if (kind === "ios-install") return (
-    <div className="notif"><h2>🔔 Notifications</h2>
-      <p className="hint left"><b>Add to Home Screen first.</b> In Safari tap the Share button, then "Add to Home Screen", then open Boyz 100 from your Home Screen and turn notifications on here.</p></div>
+  const wrap = (body) => (<>
+    <button className="statsbtn bellbtn" onClick={() => setOpen(true)}>🔔 Alerts{on ? " ✓" : ""}</button>
+    {open && (
+      <div className="scrim" onClick={() => setOpen(false)}>
+        <div className="sheet notif" onClick={(e) => e.stopPropagation()}>
+          <div className="grab" />
+          <h2>🔔 Notifications</h2>
+          {body}
+          <button className="back wide" onClick={() => setOpen(false)}>Close</button>
+        </div>
+      </div>
+    )}
+  </>);
+  if (kind === "unsupported") return wrap(<p className="hint left">This browser can't do notifications.</p>);
+  if (kind === "ios-install") return wrap(
+    <p className="hint left"><b>Add to Home Screen first.</b> In Safari tap the Share button, then "Add to Home Screen", then open Boyz 100 from your Home Screen and turn notifications on here.</p>
   );
   const call = async (body) => { const r = await post(token, { ...body, endpoint: (await currentSub())?.endpoint }); if (r.status === 401) { lost(); return null; } return r.json(); };
   const enable = async () => {
@@ -56,9 +69,7 @@ export default function Notify({ me, token, lost }) {
     const d = await call({ action: "test" });
     setMsg(d?.ok ? "Sent. It should show up in a moment." : "Couldn't send. Turn notifications off and on again.");
   };
-  return (
-    <div className="notif">
-      <h2>🔔 Notifications</h2>
+  return wrap(<>
       {!on ? (<>
         <p className="hint left">Get a ping when a friend finishes a day, and a nudge in the evening if you haven't.{perm === "denied" ? " They're blocked for this app: turn them on in your phone's Settings." : ""}</p>
         <button className="send wide" disabled={busy || perm === "denied"} onClick={enable}>{busy ? "Turning on…" : "Turn on notifications"}</button>
@@ -74,6 +85,5 @@ export default function Notify({ me, token, lost }) {
         <div className="nrow"><button className="back" onClick={test}>Send test notification</button><button className="back" onClick={off}>Turn off here</button></div>
       </>)}
       {msg && <p className="hint left">{msg}</p>}
-    </div>
-  );
+  </>);
 }

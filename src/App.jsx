@@ -419,10 +419,10 @@ export default function App() {
       <div className="navbtns">
         <button className="statsbtn" onClick={() => go("stats")}>📊 Stats</button>
         <button className="statsbtn beerbtn" onClick={() => go("beer")}>🍺 Beer</button>
+        <Notify me={me} token={tok()} lost={lost} />
       </div>
       <div className="meline">You're <b>{s.names[me]}</b> · <a onClick={signOut}>sign out</a></div>
     </div>
-    <Notify me={me} token={tok()} lost={lost} />
     {order.map((i, rank) => {
       const c = count(s.days[i]), t = title(c);
       return (
