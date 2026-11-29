@@ -208,6 +208,8 @@ function Board({ names, me }) {
                 </div>
               </div>
               {hit && <div className="mile">{hit[2]} {hit[1]}! {m.n} days done</div>}
+              {m.photo && <><p className="cap">📸 {reps(m)}</p>
+                <img loading="lazy" alt={`${m.name} day ${m.day}`} src={`/photo?i=${m.i}&day=${m.day}&v=${m.photo}`} onClick={() => setBig({ ...m, ts: m.photo })} /></>}
             </>);
           })() : <><b>{m.name}</b> <span>{when(m.ts)}</span></>}
           {m.type === "photo" ? (<>

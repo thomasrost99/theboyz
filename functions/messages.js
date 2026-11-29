@@ -33,10 +33,22 @@ export async function onRequest({ request, env }) {
   ]);
   const by = {}; // id -> { emoji: [person index, ...] }
   for (const r of rx.results) ((by[r.mid] ||= {})[r.emoji] ||= []).push(r.i);
+  const done = new Set(ch.results.map((r) => `${r.i}-${r.day}`));
+  const ph = new Map(p.results.map((r) => [`${r.i}-${r.day}`, r]));
+  const merged = (id, pid) => { // a finished-day post also carries that day's photo and its reactions
+    const a = by[id] || {}, b = by[pid] || {}, o = {};
+    for (const e of new Set([...Object.keys(a), ...Object.keys(b)])) o[e] = [...new Set([...(a[e] || []), ...(b[e] || [])])];
+    return o;
+  };
   const feed = [
     ...m.results.map((r) => ({ type: "text", id: "m" + r.id, name: r.name, text: r.text, ts: r.ts, re: by["m" + r.id] || {} })),
-    ...p.results.map((r) => ({ type: "photo", id: `p${r.i}-${r.day}`, name: NAMES[r.i], i: r.i, day: r.day, push: r.push, sit: r.sit, pull: r.pull, ts: r.ts, re: by[`p${r.i}-${r.day}`] || {} })),
-    ...ch.results.map((r) => ({ type: "done", id: `d${r.i}-${r.day}`, name: NAMES[r.i], i: r.i, day: r.day, n: r.n, reps: r.reps, ts: r.ts, re: by[`d${r.i}-${r.day}`] || {} })),
+    // a photo with no finished-day post (older days) stays its own post
+    ...p.results.filter((r) => !done.has(`${r.i}-${r.day}`)).map((r) => ({ type: "photo", id: `p${r.i}-${r.day}`, name: NAMES[r.i], i: r.i, day: r.day, push: r.push, sit: r.sit, pull: r.pull, ts: r.ts, re: by[`p${r.i}-${r.day}`] || {} })),
+    ...ch.results.map((r) => {
+      const x = ph.get(`${r.i}-${r.day}`);
+      return { type: "done", id: `d${r.i}-${r.day}`, name: NAMES[r.i], i: r.i, day: r.day, n: r.n, reps: r.reps, ts: r.ts, re: merged(`d${r.i}-${r.day}`, `p${r.i}-${r.day}`),
+        ...(x ? { photo: x.ts, push: x.push, sit: x.sit, pull: x.pull } : {}) };
+    }),
   ].sort((a, b) => b.ts - a.ts).slice(0, 200);
   return json(feed);
 }
