@@ -1,5 +1,5 @@
 // Network first: new deploys and data show up immediately. The cache is only an offline fallback.
-const C = "boyz-v2";
+const C = "boyz-v3";
 self.addEventListener("install", () => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys().then((k) => Promise.all(k.filter((x) => x !== C).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
@@ -15,7 +15,7 @@ self.addEventListener("push", (e) => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch { try { m = { b: e.data.text() }; } catch {} }
   e.waitUntil(self.registration.showNotification(m.t || "Boyz 100", {
-    body: m.b || "Open the app", tag: m.tag || undefined, renotify: !!m.tag, icon: "/icon-192.png", badge: "/icon-192.png", data: { url: m.url || "/" },
+    body: m.b || "Open the app", tag: m.tag || undefined, renotify: !!m.tag, icon: self.location.origin + "/icon-512.png", badge: self.location.origin + "/badge-96.png", data: { url: m.url || "/" },
   }));
 });
 self.addEventListener("notificationclick", (e) => {
