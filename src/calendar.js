@@ -1,9 +1,8 @@
 // Calendar side of the challenge: streaks, skipped days and the estimated finish. Pure functions, no I/O.
 //
-// Day numbers (1..100) are the exercises; calendar days are real dates. Calendar day c is START + (c - 1) days, and the plan
-// expects Day n to be finished on calendar day n. START is a GUESS: Days 1-28 were checked for everyone on 2026-11-18
-// ("mark off up to day 28"), so Day 1 is taken as 27 days earlier. Change it here if the real start date differs.
-export const START = "2026-10-22";
+// Day numbers (1..100) are the exercises; calendar days are real dates. Calendar day c is start + (c - 1) days, and the plan
+// expects Day n to be finished on calendar day n. `start` is derived from each person's own data (see startOf): the date of their
+// first dated check-in minus the days finished before check-in times were recorded (the "seeded" days).
 export const DAY = 86400000;
 export const TARGET_DAYS = 100;
 export const EST_MIN_HISTORY = 7;   // calendar days of history needed before an estimate is shown
@@ -12,27 +11,39 @@ const utc = (k) => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10))
 
 // Local calendar date of an instant as "YYYY-MM-DD" (phone local time, so "today" is the person's today).
 export const dkey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-export const calIdx = (key) => Math.round((utc(key) - utc(START)) / DAY) + 1;
-export const calDate = (c) => new Date(utc(START) + (c - 1) * DAY + 12 * 3600e3); // noon UTC: same date in every zone
-export const fmtDate = (c) => calDate(c).toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
+const addDays = (key, n) => new Date(utc(key) + n * DAY).toISOString().slice(0, 10);
+export const calIdx = (key, start) => Math.round((utc(key) - utc(start)) / DAY) + 1;
+export const fmtDate = (c, start) => new Date(utc(start) + (c - 1) * DAY + 12 * 3600e3).toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
 export const plan = (n) => (n * (n + 1)) / 2;
 
+// Date of this person's Day 1. Days finished before check-in times were recorded (the seeded ones) are treated as done on
+// consecutive days on plan, so Day d0 (the first one with a time) falls on calendar day d0: start = its date - (d0 - 1).
+// With no timed check-in at all, everything finished is assumed done up to yesterday.
+export function startOf(days, logs, now = Date.now()) {
+  let first = null;
+  days.forEach((on, j) => { const at = on && logs?.[j + 1]?.at; if (at && (!first || at < first.at)) first = { at, day: j + 1 }; });
+  if (first) return addDays(dkey(first.at), -(first.day - 1));
+  return addDays(dkey(now), -(days.lastIndexOf(true) + 1));
+}
+
 // Calendar day on which each finished day counts. A day with a check-in time counts on that date; a day without one
-// (the seeded Days 1-28) is assumed done on plan, i.e. on calendar day = its day number.
-export function calOf(days, logs) {
+// (seeded) is assumed done on plan, i.e. on calendar day = its day number.
+export function calOf(days, logs, start) {
   const out = [];
   days.forEach((on, j) => {
     if (!on) return;
     const at = logs?.[j + 1]?.at;
-    out.push({ day: j + 1, c: at ? Math.max(1, calIdx(dkey(at))) : j + 1 });
+    out.push({ day: j + 1, c: at ? Math.max(1, calIdx(dkey(at), start)) : j + 1 });
   });
   return out;
 }
 
 // Everything the person page, the home card and the graph need.
 export function calendarStats(days, logs, now = Date.now()) {
-  const done = calOf(days, logs);
-  const C = Math.max(1, calIdx(dkey(now))); // today's calendar day
+  const start = startOf(days, logs, now);
+  const done = calOf(days, logs, start);
+  const date = (c) => fmtDate(c, start);
+  const C = Math.max(1, calIdx(dkey(now), start)); // today's calendar day
   const set = new Set(done.map((x) => x.c));
   const doneToday = set.has(C);
   const L = doneToday ? C : C - 1;          // last calendar day that is over (or finished today)
@@ -51,7 +62,7 @@ export function calendarStats(days, logs, now = Date.now()) {
   const line = [[0, 0]];
   for (let c = 1; c <= upto; c++) line.push([c, cum(c)]);
   const tot = cum(L);
-  return { set, C, L, doneToday, streak, best, atRisk, count, next, skipped, line, tot, behind: plan(Math.min(L, 100)) - tot, estimate: estimate({ set, L, count, C, doneToday }) };
+  return { start, date, set, C, L, doneToday, streak, best, atRisk, count, next, skipped, line, tot, behind: plan(Math.min(L, 100)) - tot, estimate: estimate({ set, L, count, C, doneToday }) };
 }
 
 // Estimated finish from the person's own rest rate: skipped days / calendar days over the whole history, or only the last 30

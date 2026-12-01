@@ -4,7 +4,7 @@
 // Calendar layer (2026-12-01): the cyan plan and the gold line are unchanged. Added: a coloured strip under the axis with one bar
 // per calendar day (green = a day was finished, red = skipped), an orange line "you by calendar day" that sits under the plan
 // curve by the skipped days, and a dashed orange projection to the estimated finish (the axis grows past 100 when it is later).
-import { calendarStats, projection, fmtDate, plan } from "./calendar.js";
+import { calendarStats, projection, plan } from "./calendar.js";
 const W = 360, H = 308, L = 54, R = 14, T = 16, B = 66;
 const MAXY = 5200;
 const fmt = (n) => n.toLocaleString();
@@ -69,7 +69,7 @@ export default function Graph({ days, logs }) {
         {!st.doneToday && st.C <= MAXX && <rect x={x(st.C - 1) + 0.3} y={H - B + 24.5} width={Math.max(0.8, bw - 0.6)} height="9" rx="0.8" fill="none" stroke="#ffffff66" strokeWidth="0.8" />}
         <text x={L - 6} y={H - B + 33} textAnchor="end" className="blab">days</text>
         <line x1={x(100)} x2={x(100)} y1={T} y2={H - B} stroke="#ffffff40" strokeDasharray="3 3" />
-        <text x={x(100) - 4} y={T + 9} textAnchor="end" className="tgt">Target {fmtDate(100)}</text>
+        <text x={x(100) - 4} y={T + 9} textAnchor="end" className="tgt">Target {st.date(100)}</text>
         <polyline points={curve} fill="none" stroke="#00c8f0" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
         {high > 0 && <polyline points={mine} fill="none" stroke="#ffd34d" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" strokeDasharray="1 0" />}
 
@@ -81,7 +81,7 @@ export default function Graph({ days, logs }) {
           {st.behind > 0 && <text x={x(st.L) + 7} y={(y(st.tot) + y(plan(Math.min(st.L, 100)))) / 2 + 3} className="behind">{fmt(st.behind)} behind</text>}
           {est.kind === "ok" && est.finish <= MAXX && <>
             <circle cx={x(est.finish)} cy={y(5050)} r="4.5" fill="none" stroke="#ff8a3d" strokeWidth="2" />
-            <text x={Math.min(x(est.finish) + 6, W - R)} y={y(5050) + 15} textAnchor={x(est.finish) > W - 70 ? "end" : "start"} className="est">Est. {fmtDate(est.finish)}</text>
+            <text x={Math.min(x(est.finish) + 6, W - R)} y={y(5050) + 15} textAnchor={x(est.finish) > W - 70 ? "end" : "start"} className="est">Est. {st.date(est.finish)}</text>
           </>}
         </>}
         <line x1={ax} y1={ay} x2={ex} y2={ey} stroke="#ff2d6f" strokeWidth="2" strokeLinecap="round" markerEnd="url(#arr)" />

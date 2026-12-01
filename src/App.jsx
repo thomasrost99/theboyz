@@ -7,7 +7,7 @@ import Today from "./Today.jsx";
 import Beer from "./Beer.jsx";
 import Notify from "./Notify.jsx";
 import Streak from "./Streak.jsx";
-import { calendarStats, fmtDate } from "./calendar.js";
+import { calendarStats } from "./calendar.js";
 import { leavePush } from "./push.js";
 import PhotoPrompt, { seen, markSeen } from "./PhotoPrompt.jsx";
 import { useScrollLock } from "./lock.js";
@@ -440,7 +440,7 @@ export default function App() {
               {(() => { const k = calendarStats(s.days[i], s.logs?.[i] || {}), e = k.estimate;
                 return <>
                   <span className="mini streakline">🔥 {k.streak}-day streak · best {k.best}{k.atRisk ? <span className="risk"> · at risk today</span> : null}</span>
-                  {e.kind === "ok" && <span className="mini">Est. {fmtDate(e.finish)} · target {fmtDate(e.target)}</span>}
+                  {e.kind === "ok" && <span className="mini">Est. {k.date(e.finish)} · target {k.date(e.target)}</span>}
                 </>; })()}
               {(() => { const nx = s.days[i].indexOf(false) + 1, p = nx && s.sess?.[i]?.[nx];
                 return p && (p.push || p.sit || p.pull) ? <span className="mini prog">Day {nx} so far: {p.push}/{p.sit}/{p.pull} of {nx}</span> : null; })()}

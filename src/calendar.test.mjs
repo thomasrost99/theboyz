@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { START, calIdx, dkey, calendarStats, projection, estimate, fmtDate } from "./calendar.js";
+import { calIdx, dkey, calendarStats, projection, startOf } from "./calendar.js";
+
+const START = "2026-10-22"; // arbitrary base for building test data; the code derives each person's own start
 
 const at = (c, h = 12) => { const [y, m, d] = START.split("-").map(Number); return new Date(y, m - 1, d + c - 1, h).getTime(); }; // noon local on calendar day c
 // A person who finished days on the given calendar days (day numbers 1..n in order), all with check-in times.
@@ -11,12 +13,40 @@ function person(cals) {
 }
 const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
-test("calendar index: day 1 is the start, month ends and leap-free year change", () => {
-  assert.equal(calIdx(START), 1);
-  assert.equal(calIdx("2026-11-18"), 28);
-  assert.equal(calIdx("2027-01-29"), 100);
+test("calendar index and fmt are relative to a start date", () => {
+  assert.equal(calIdx("2026-10-22", START), 1);
+  assert.equal(calIdx("2026-11-18", START), 28);
+  assert.equal(calIdx("2027-01-29", START), 100);
   assert.equal(dkey(at(5)), "2026-10-26");
-  assert.equal(fmtDate(100), "Jan 29");
+});
+
+// Tommy's real record on 2026-12-01 (read from the live API): Days 1-29 done without check-in times, Days 30-42 checked on
+// Nov 18..Nov 30, one per day; today (Dec 1) not finished yet. He never missed a day.
+test("real record: seeded days plus daily check-ins is one unbroken streak, 0 skipped, estimate on target", () => {
+  const days = Array(100).fill(false), logs = {};
+  for (let d = 1; d <= 42; d++) days[d - 1] = true;
+  for (let d = 30; d <= 42; d++) logs[d] = { at: new Date(2026, 10, 18 + (d - 30), 12, 30).getTime() };
+  const now = new Date(2026, 11, 1, 7, 58).getTime();
+  assert.equal(startOf(days, logs, now), "2026-10-20"); // Day 30 on Nov 18 => Day 1 on Oct 20
+  const s = calendarStats(days, logs, now);
+  assert.deepEqual([s.streak, s.best, s.skipped, s.count, s.atRisk, s.doneToday], [42, 42, 0, 42, true, false]);
+  assert.equal(s.behind, 0);
+  assert.equal(s.estimate.kind, "ok"); assert.equal(s.estimate.finish, 100); assert.equal(s.estimate.late, 0); assert.equal(s.estimate.restPer10, 0);
+  assert.equal(s.date(100), "Jan 27"); // Oct 20 + 99 days
+  // finishing today extends it to 43
+  days[42] = true; logs[43] = { at: new Date(2026, 11, 1, 8).getTime() };
+  const t = calendarStats(days, logs, new Date(2026, 11, 1, 9).getTime());
+  assert.deepEqual([t.streak, t.skipped, t.atRisk], [43, 0, false]);
+});
+
+test("a real gap in dated check-ins is a skipped day; seeded days never are", () => {
+  const days = Array(100).fill(false), logs = {};
+  for (let d = 1; d <= 36; d++) days[d - 1] = true;
+  const dates = [[30, 18], [31, 19], [32, 20], [33, 21], [34, 23], [35, 24], [36, 25]]; // nothing on Nov 22
+  for (const [d, n] of dates) logs[d] = { at: new Date(2026, 10, n, 12).getTime() };
+  const s = calendarStats(days, logs, new Date(2026, 10, 25, 20).getTime());
+  assert.deepEqual([s.skipped, s.streak, s.best], [1, 3, 33]); // 1..33 unbroken, Nov 22 missed, then 3 in a row
+  assert.ok(s.behind > 0);
 });
 
 test("streak: counts back from today or yesterday, best is the longest run, at risk only when today is still open", () => {
