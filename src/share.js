@@ -2,7 +2,7 @@
 // Pure helpers are exported separately so they can be unit tested (share.test.mjs).
 export const BEER_URL = "https://theboyz.pages.dev/#beer";
 
-// Light roasting of Rob, who is not in the beer club. Friendly, absurd, nothing about him personally.
+// Light roasting of Rob, from when he was not in the beer club (since 2026-12-01 he is, and the share no longer uses these). Friendly, absurd, nothing about him personally.
 export const ROB_LINES = [
   "Rob has not been invited and has not noticed.",
   "Rob was not invited. We checked twice, then stopped checking.",
@@ -32,7 +32,7 @@ const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 
 // names: all four names; d: { total[], today[] } from /beer; me: signed-in index (or null); players: indexes with a counter.
 // Returns { text, url } where text does NOT include the link and full = text + link for fallbacks.
-export function buildMessage({ names, d, me, players = [0, 1, 3], roast }) {
+export function buildMessage({ names, d, me, players = [0, 1, 2, 3], roast }) {
   const lines = [];
   if (d && players.includes(me)) {
     lines.push("🍺 " + names[me] + ": " + plural(d.total[me], "beer") + " total, " + d.today[me] + " today.");
@@ -41,7 +41,7 @@ export function buildMessage({ names, d, me, players = [0, 1, 3], roast }) {
     const order = players.slice().sort((a, b) => d.total[b] - d.total[a] || a - b);
     lines.push("Standings: " + order.map((i) => names[i] + " " + d.total[i]).join(", ") + ".");
   }
-  lines.push(roast ?? ROB_LINES[0]);
+  if (!players.includes(2)) lines.push(roast ?? ROB_LINES[0]); // the "Rob is not invited" line only while he has no counter
   const text = lines.join("\n");
   return { text, url: BEER_URL, full: text + "\n" + BEER_URL };
 }

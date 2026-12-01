@@ -1,20 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import { INSULTS } from "./insults.js";
 import { CONFIRM_STEPS, STEPS } from "./jackchain.js";
-import { buildMessage, pickRoast, shareMessage, ROB_LINES } from "./share.js";
+import { buildMessage, shareMessage } from "./share.js";
+import { useScrollLock } from "./lock.js";
 
 const COLORS = ["#7c5cff", "#22d3ee", "#ffd34d", "#ff5c8a"];
-// Round photo avatar (Tommy, Hayden, Jack); falls back to the name's initial if the image fails to load.
-function Avatar({ src, name }) {
+// Round photo avatar (all four); falls back to the name's initial if the image fails to load.
+function Avatar({ src, name, onOpen }) {
   const [bad, setBad] = useState(false);
   return bad
     ? <i className="bav">{name[0]}</i>
-    : <img className="bav" src={src} alt="" width="512" height="512" onError={() => setBad(true)} />;
+    : <img className={"bav" + (onOpen ? " tap" : "")} src={src} alt={onOpen ? `${name}: tap for the full photo` : ""} width="512" height="512" onError={() => setBad(true)} onClick={onOpen || undefined} />;
 }
 
-const AVATARS = { 0: "/avatars/tommy.jpg", 1: "/avatars/hayden.jpg", 3: "/avatars/jack.jpg" }; // by player index
-const PLAYERS = [0, 1, 3]; // Tommy, Hayden, Jack. Rob (2) has no counter.
+// Round avatars by player index. Rob's is a tight crop for the small circle only; tapping it opens the whole photo with its caption.
+const AVATARS = { 0: "/avatars/tommy.jpg", 1: "/avatars/hayden.jpg", 2: "/avatars/rob.jpg", 3: "/avatars/jack.jpg" };
+const FULL = { 2: "/avatars/rob-full.jpg" };
+const PLAYERS = [0, 1, 2, 3];
 const midnight = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+// The whole photo, uncropped (Rob's profile picture); tap anywhere to close.
+function Full({ src, name, onClose }) {
+  useScrollLock();
+  return (
+    <div className="scrim lightbox" onClick={onClose}>
+      <button className="xbtn top" aria-label="Close" onClick={onClose}>✕</button>
+      <img alt={name} src={src} />
+      <div className="cap">{name} <span>(tap to close)</span></div>
+    </div>
+  );
+}
 
 // One popup of Jack's confirmation chain. Layout/position change every step; cancelling restarts the chain next time.
 // Taps in the first 400 ms are ignored so he can't just mash the same spot.
@@ -49,6 +64,7 @@ export default function Beer({ names, me, authed, lost, onBack }) {
   const [chain, setChain] = useState(-1); // Jack's confirmation step, -1 = not running
   const last = useRef(-1);
   const [note, setNote] = useState(null); // share feedback toast
+  const [big, setBig] = useState(null); // player whose full photo is open
   const busy = useRef(0);
   const load = () => fetch("/beer?since=" + midnight()).then((r) => r.json()).then((x) => { if (!busy.current) setD(x); }).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, []);
@@ -56,13 +72,10 @@ export default function Beer({ names, me, authed, lost, onBack }) {
 
   useEffect(() => { if (note) { const t = setTimeout(() => setNote(null), 3200); return () => clearTimeout(t); } }, [note]);
 
-  // Share: read-only, never touches the counts. The roast rotates and avoids the one used last on this phone.
+  // Share: read-only, never touches the counts.
   const share = async () => {
     if (!d) return;
-    let prev = -1; try { prev = parseInt(localStorage.getItem("roast"), 10); if (isNaN(prev)) prev = -1; } catch {}
-    const k = pickRoast(prev);
-    try { localStorage.setItem("roast", String(k)); } catch {}
-    const r = await shareMessage(buildMessage({ names, d, me, players: PLAYERS, roast: ROB_LINES[k] }));
+    const r = await shareMessage(buildMessage({ names, d, me, players: PLAYERS }));
     if (r === "copied") setNote("Copied! Paste it in a text");
     else if (r === "failed") setNote("Couldn't share on this device");
   };
@@ -108,7 +121,7 @@ export default function Beer({ names, me, authed, lost, onBack }) {
         const mine = i === me;
         return (
           <div key={i} className={"beercard" + (mine ? " mine" : "") + (AVATARS[i] ? " herocard" : "")} style={{ "--pc": COLORS[i] }}>
-            <div className="bname">{AVATARS[i] && <Avatar src={AVATARS[i]} name={names[i]} />}{names[i]}{mine && <span className="you">YOU</span>}</div>
+            <div className="bname">{AVATARS[i] && <Avatar src={AVATARS[i]} name={names[i]} onOpen={FULL[i] ? () => setBig(i) : null} />}{names[i]}{mine && <span className="you">YOU</span>}</div>
             <div className="bnums">
               <div className="bbig"><b key={bump[i] || 0} className="bpop">{d.total[i]}</b><span>total</span></div>
               <div className="bbig small"><b>{d.today[i]}</b><span>today</span></div>
@@ -123,8 +136,8 @@ export default function Beer({ names, me, authed, lost, onBack }) {
           </div>
         );
       })}
-      {!canPlay && <p className="hint">View only. {names[me]} isn't on the beer tracker, but you can watch the others.</p>}
       {canPlay && <p className="hint">Only you can change your own count. "Today" resets at midnight on your phone.</p>}
+      {big !== null && <Full src={FULL[big]} name={names[big]} onClose={() => setBig(null)} />}
       {chain >= 0 && <Confirm step={chain} total={CONFIRM_STEPS} onYes={yes} onNo={() => setChain(-1)} />}
       {note && <div className="toast" key={note}>{note}</div>}
       {insult && <div className="insult" key={insult.n} onClick={() => setInsult(null)}>🍺 {insult.text}</div>}

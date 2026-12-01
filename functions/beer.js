@@ -1,10 +1,10 @@
-// Beer tracker in D1 (table beers: one row per beer). Tommy, Hayden and Jack have counters; Rob (index 2) does not.
+// Beer tracker in D1 (table beers: one row per beer). All four have counters (Rob, index 2, was added 2026-12-01).
 // Anyone can read; only the signed-in person can add or undo their own. `since` = the phone's local midnight in ms,
 // so "today" follows the phone's own clock and time zone.
 import { NAMES, json, who } from "./lib/auth.js";
 import { db } from "./lib/db.js";
 
-const PLAYERS = [0, 1, 3];
+const PLAYERS = [0, 1, 2, 3];
 
 export async function onRequest({ request, env }) {
   const D = await db(env);

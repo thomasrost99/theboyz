@@ -31,7 +31,7 @@ before(async () => {
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   port = srv.address().port;
-  for (const f of ["api", "auth", "push", "messages"]) mod[f] = await import(`../functions/${f}.js`);
+  for (const f of ["api", "auth", "push", "messages", "beer"]) mod[f] = await import(`../functions/${f}.js`);
   mod.pushdb = await import("../functions/lib/pushdb.js");
 });
 after(async () => { srv?.close(); await proxy?.dispose(); });
@@ -173,4 +173,12 @@ test("board messages: off by default, opt-in per person, preview names the sende
   await j("messages", { text: "again" }, tokens[2]); await flush();
   assert.deepEqual(got.map((g) => g.url), ["/p1"]); // Tommy switched back off
   assert.equal((await D.prepare("SELECT COUNT(*) c FROM push_msgs").first()).c, 1);
+});
+
+test("beer tracker: Rob has a counter like the others, only for himself", { skip }, async () => {
+  const r = await j("beer", { action: "add" }, tokens[2]);
+  assert.equal(r.status, 200); assert.deepEqual(r.body.players, [0, 1, 2, 3]);
+  assert.equal(r.body.total[2], 1);
+  await j("beer", { action: "add" }, tokens[0]);
+  assert.deepEqual((await j("beer", { action: "undo" }, tokens[2])).body.total, [1, 0, 0, 0]); // undo removes only his own
 });
