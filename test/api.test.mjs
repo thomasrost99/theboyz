@@ -31,7 +31,7 @@ before(async () => {
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   port = srv.address().port;
-  for (const f of ["api", "auth", "push"]) mod[f] = await import(`../functions/${f}.js`);
+  for (const f of ["api", "auth", "push", "messages"]) mod[f] = await import(`../functions/${f}.js`);
   mod.pushdb = await import("../functions/lib/pushdb.js");
 });
 after(async () => { srv?.close(); await proxy?.dispose(); });
@@ -60,7 +60,7 @@ test("subscribe: needs a token, rejects bad subscriptions, never leaks endpoints
   for (const i of [0, 1, 2]) {
     const r = await j("push", { action: "subscribe", sub: devs[i] }, tokens[i]);
     assert.equal(r.body.on, true);
-    assert.deepEqual(r.body.prefs, { finish: true, nudge: true, time: "20:00", tz: "America/Chicago" }); // defaults
+    assert.deepEqual(r.body.prefs, { finish: true, nudge: true, time: "20:00", tz: "America/Chicago", msg: false }); // defaults
     assert.ok(!JSON.stringify(r.body).includes("127.0.0.1"));
   }
   assert.equal((await j("push", { action: "state", endpoint: devs[1].endpoint }, tokens[1])).body.on, true);
@@ -71,9 +71,9 @@ test("subscribe: needs a token, rejects bad subscriptions, never leaks endpoints
 
 test("settings: toggles and time are per person and validated", { skip }, async () => {
   const r = await j("push", { action: "prefs", nudge: false, time: "21:30", tz: "America/New_York" }, tokens[1]);
-  assert.deepEqual(r.body.prefs, { finish: true, nudge: false, time: "21:30", tz: "America/New_York" });
+  assert.deepEqual(r.body.prefs, { finish: true, nudge: false, time: "21:30", tz: "America/New_York", msg: false });
   const bad = await j("push", { action: "prefs", time: "25:99", tz: "Nope/Nope", finish: "yes" }, tokens[1]);
-  assert.deepEqual(bad.body.prefs, { finish: true, nudge: false, time: "21:30", tz: "America/New_York" }); // unchanged
+  assert.deepEqual(bad.body.prefs, { finish: true, nudge: false, time: "21:30", tz: "America/New_York", msg: false }); // unchanged
   assert.equal((await j("push", { action: "state" }, tokens[0])).body.prefs.time, "20:00"); // Tommy untouched
   await j("push", { action: "prefs", nudge: true, time: "20:00", tz: "America/Chicago" }, tokens[1]);
 });
@@ -143,4 +143,34 @@ test("nudge off switch and unsubscribing stop it; only the owner can remove a de
   await j("push", { action: "unsubscribe", endpoint: devs[2].endpoint }, tokens[1]); // Hayden can't remove Rob's phone
   await j("push", { action: "unsubscribe", endpoint: devs[1].endpoint }, tokens[1]);
   assert.deepEqual(await mod.pushdb.runNudges(env, env.DB, Date.parse("2026-12-05T02:30:00Z")), [2]);
+});
+
+test("board messages: off by default, opt-in per person, preview names the sender, never the sender", { skip }, async () => {
+  const D = env.DB;
+  for (const i of [0, 1, 2]) await j("push", { action: "subscribe", sub: devs[i] }, tokens[i]); // all three devices back, nobody opted in
+  for (const i of [0, 1, 2]) assert.equal((await j("push", { action: "state" }, tokens[i])).body.prefs.msg, false);
+  got = [];
+  await j("messages", { text: "anyone up?" }, tokens[1]); await flush();
+  assert.equal(got.length, 0); // nobody turned it on: silence
+  // Tommy and Hayden opt in; Rob stays off
+  assert.equal((await j("push", { action: "prefs", msg: true }, tokens[0])).body.prefs.msg, true);
+  await j("push", { action: "prefs", msg: true }, tokens[1]);
+  assert.equal((await j("push", { action: "state" }, tokens[2])).body.prefs.msg, false);
+  assert.equal((await j("push", { action: "state" }, tokens[0])).body.prefs.finish, true); // other switches untouched
+  got = [];
+  const long = "x".repeat(200);
+  const r = await j("messages", { text: "  gym at   6 \n tomorrow?  " }, tokens[1]); await flush();
+  assert.equal(r.status, 200);
+  assert.deepEqual(got.map((g) => g.url), ["/p0"]); // Tommy only: not Hayden (sender), not Rob (off)
+  assert.deepEqual(await text(got[0]), { t: "Hayden on the board", b: "gym at 6 tomorrow?", tag: "msg-1", url: "/" });
+  got = []; await j("messages", { text: long }, tokens[2]); await flush(); // Rob posts: Tommy and Hayden hear it, preview is short
+  assert.deepEqual(got.map((g) => g.url).sort(), ["/p0", "/p1"]);
+  const m = await text(got[0]); assert.equal(m.t, "Rob on the board"); assert.ok(m.b.length <= 90 && m.b.endsWith("…"));
+  got = []; await j("messages", { react: { id: "m1", emoji: "🔥" } }, tokens[2]); await flush(); // reactions don't ping
+  assert.equal(got.length, 0);
+  got = []; status = 500; assert.equal((await j("messages", { text: "push service down" }, tokens[2])).status, 200); status = 201; // never breaks the post
+  await j("push", { action: "prefs", msg: false }, tokens[0]); got = [];
+  await j("messages", { text: "again" }, tokens[2]); await flush();
+  assert.deepEqual(got.map((g) => g.url), ["/p1"]); // Tommy switched back off
+  assert.equal((await D.prepare("SELECT COUNT(*) c FROM push_msgs").first()).c, 1);
 });

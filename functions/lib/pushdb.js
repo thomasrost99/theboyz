@@ -4,16 +4,23 @@ import { okEndpoint, sendAll } from "./push.js";
 import { DEFAULT_TIME, DEFAULT_TZ, nudgeDue, leftText, localParts, validTime, validTz } from "./nudge.js";
 
 export const DEFAULTS = { finish: true, nudge: true, time: DEFAULT_TIME, tz: DEFAULT_TZ };
-const shape = (r) => (r ? { finish: !!r.finish, nudge: !!r.nudge, time: r.time, tz: r.tz } : { ...DEFAULTS });
+// Board-message pings are opt-in: a person is on only if they have a row in push_msgs (a separate table, so nobody is
+// switched on by default and the live push_prefs table needs no ALTER).
+const shape = (r, msg) => ({ ...(r ? { finish: !!r.finish, nudge: !!r.nudge, time: r.time, tz: r.tz } : DEFAULTS), msg });
 
 export async function getPrefs(D, i) {
-  return shape(await D.prepare("SELECT finish, nudge, time, tz FROM push_prefs WHERE i=?").bind(i).first());
+  const [r, m] = await Promise.all([D.prepare("SELECT finish, nudge, time, tz FROM push_prefs WHERE i=?").bind(i).first(), D.prepare("SELECT 1 x FROM push_msgs WHERE i=?").bind(i).first()]);
+  return shape(r, !!m);
 }
-// Change any of finish / nudge / time / tz; unknown or invalid values are ignored. Returns the new settings.
+// Change any of finish / nudge / msg / time / tz; unknown or invalid values are ignored. Returns the new settings.
 export async function setPrefs(D, i, b) {
   const p = await getPrefs(D, i);
   if (typeof b.finish === "boolean") p.finish = b.finish;
   if (typeof b.nudge === "boolean") p.nudge = b.nudge;
+  if (typeof b.msg === "boolean") {
+    p.msg = b.msg;
+    await D.prepare(b.msg ? "INSERT OR IGNORE INTO push_msgs(i) VALUES(?)" : "DELETE FROM push_msgs WHERE i=?").bind(i).run();
+  }
   if (validTime(b.time)) p.time = b.time;
   if (validTz(b.tz)) p.tz = b.tz;
   await D.prepare("INSERT OR REPLACE INTO push_prefs(i,finish,nudge,time,tz) VALUES(?,?,?,?,?)").bind(i, +p.finish, +p.nudge, p.time, p.tz).run();
@@ -46,6 +53,15 @@ export async function notifyFinish(env, D, me, day, n) {
   return sendAll(env, D, results, {
     t: "Boyz 100", b: `${NAMES[me]} finished Day ${day}${milestone ? ` (${n} days done!)` : ""} ✅`, tag: `done-${me}`, url: `/#${me}`,
   });
+}
+
+// Someone posted on the board: tell the others who opted in (off by default). Never the sender.
+export async function notifyMessage(env, D, me, text) {
+  const { results } = await D.prepare("SELECT p.endpoint, p.p256dh, p.auth FROM push p JOIN push_msgs m ON m.i=p.i WHERE p.i<>?").bind(me).all();
+  if (!results.length) return [];
+  const t = String(text).replace(/\s+/g, " ").trim();
+  const preview = t.length > 90 ? t.slice(0, 89).trimEnd() + "…" : t;
+  return sendAll(env, D, results, { t: `${NAMES[me]} on the board`, b: preview, tag: `msg-${me}`, url: "/" });
 }
 
 // Run from the scheduled Worker every 15 minutes: send each person's nudge once per local day if they haven't finished one today.

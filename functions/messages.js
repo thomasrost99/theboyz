@@ -4,10 +4,12 @@
 // Each item carries re: {emoji: [person index]}; a POST {react:{id,emoji}} toggles your own reaction (table reacts).
 import { NAMES, json, who } from "./lib/auth.js";
 import { db } from "./lib/db.js";
+import { notifyMessage } from "./lib/pushdb.js";
 
 const EMOJI = ["👍", "❤️", "😂", "🔥", "💪", "😮", "😢", "🙏"];
 
-export async function onRequest({ request, env }) {
+export async function onRequest(ctx) {
+  const { request, env } = ctx;
   const D = await db(env);
   if (request.method === "POST") {
     const me = await who(request, env);
@@ -23,7 +25,10 @@ export async function onRequest({ request, env }) {
     }
     const { text } = body;
     const t = String(text || "").trim().slice(0, 500);
-    if (t) await D.prepare("INSERT INTO msgs(name,text,ts) VALUES(?,?,?)").bind(NAMES[me], t, Date.now()).run();
+    if (t) {
+      const r = await D.prepare("INSERT INTO msgs(name,text,ts) VALUES(?,?,?)").bind(NAMES[me], t, Date.now()).run();
+      if (r.meta?.changes) { const p = notifyMessage(env, D, me, t).catch(() => {}); if (ctx.waitUntil) ctx.waitUntil(p); else await p; } // opt-in pings; a push problem never fails the post
+    }
   }
   const [m, p, rx, ch] = await D.batch([
     D.prepare("SELECT id,name,text,ts FROM msgs ORDER BY id DESC LIMIT 200"),

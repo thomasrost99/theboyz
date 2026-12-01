@@ -75,6 +75,7 @@ export default function Notify({ me, token, lost }) {
         <button className="send wide" disabled={busy || perm === "denied"} onClick={enable}>{busy ? "Turning on…" : "Turn on notifications"}</button>
       </>) : prefs && (<>
         <label className="sw"><input type="checkbox" checked={prefs.finish} onChange={(e) => change({ finish: e.target.checked })} /><span>A friend finishes a day</span></label>
+        <label className="sw"><input type="checkbox" checked={!!prefs.msg} onChange={(e) => change({ msg: e.target.checked })} /><span>Someone posts on the board <small>(off unless you turn it on)</small></span></label>
         <label className="sw"><input type="checkbox" checked={prefs.nudge} onChange={(e) => change({ nudge: e.target.checked })} /><span>Nudge if I haven't finished</span></label>
         {prefs.nudge && <label className="sw time"><span>Nudge me at</span>
           <select value={prefs.time} onChange={(e) => change({ time: e.target.value })}>
