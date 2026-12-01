@@ -184,3 +184,15 @@ test("beer tracker: Rob has a counter like the others, only for himself", { skip
   await j("beer", { action: "add" }, tokens[0]);
   assert.deepEqual((await j("beer", { action: "undo" }, tokens[2])).body.total, [1, 0, 0, 0]); // undo removes only his own
 });
+
+test("reactions: any single emoji works, text and multiples are rejected, old emoji still toggle, reactions never push", { skip }, async () => {
+  const D = env.DB;
+  await D.prepare("INSERT INTO msgs(name,text,ts) VALUES('Tommy','react to me',?)").bind(Date.now()).run();
+  const id = "m" + (await D.prepare("SELECT MAX(id) m FROM msgs").first()).m;
+  const feedRe = (r) => r.body.find((x) => x.id === id).re;
+  for (const e of ["🥹", "👍🏽", "🇺🇸", "😢"]) assert.ok(feedRe(await j("messages", { react: { id, emoji: e } }, tokens[1]))[e].includes(1), e);
+  for (const bad of ["hi", "👍👍", "", "<b>", "1"]) assert.equal((await j("messages", { react: { id, emoji: bad } }, tokens[1])).status, 400, bad);
+  const r = await j("messages", { react: { id, emoji: "😢" } }, tokens[1]); // tap again: removed
+  assert.ok(!feedRe(r)["😢"]?.length && feedRe(r)["🥹"].includes(1));
+  got = []; await flush(); assert.equal(got.length, 0);
+});

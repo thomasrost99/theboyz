@@ -6,7 +6,10 @@ import { NAMES, json, who } from "./lib/auth.js";
 import { db } from "./lib/db.js";
 import { notifyMessage } from "./lib/pushdb.js";
 
-const EMOJI = ["👍", "❤️", "😂", "🔥", "💪", "😮", "😢", "🙏"];
+// Any single emoji is a valid reaction (the phone's own emoji keyboard picks it): one grapheme, made of pictographs, flags or keycaps.
+const g = new Intl.Segmenter();
+export const isEmoji = (e) => typeof e === "string" && e.length > 0 && e.length <= 32 && [...g.segment(e)].length === 1
+  && /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)/u.test(e) && !/\p{L}/u.test(e);
 
 export async function onRequest(ctx) {
   const { request, env } = ctx;
@@ -17,7 +20,7 @@ export async function onRequest(ctx) {
     const body = await request.json();
     if (body.react) { // toggle my reaction on a feed item
       const { id, emoji } = body.react;
-      if (!EMOJI.includes(emoji) || !/^(m\d+|p[0-3]-\d+|d[0-3]-\d+)$/.test(String(id))) return json({ error: "bad" }, 400);
+      if (!isEmoji(emoji) || !/^(m\d+|p[0-3]-\d+|d[0-3]-\d+)$/.test(String(id))) return json({ error: "bad" }, 400);
       const had = await D.prepare("SELECT 1 x FROM reacts WHERE mid=? AND i=? AND emoji=?").bind(id, me, emoji).first();
       await (had
         ? D.prepare("DELETE FROM reacts WHERE mid=? AND i=? AND emoji=?").bind(id, me, emoji)

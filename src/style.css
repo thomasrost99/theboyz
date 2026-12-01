@@ -119,14 +119,6 @@ button.day:disabled{cursor:default}.day.ro:active{transform:none}.day.ro:not(.on
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .msg{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-.reacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
-.chip{height:32px;min-width:32px;padding:0 10px;border-radius:16px;border:1px solid #ffffff1f;background:#ffffff10;color:var(--txt);font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
-.chip span{margin:0;font-size:13px;color:var(--mut)}
-.chip.mine{border-color:#22d3ee;background:#22d3ee26}.chip.mine span{color:var(--txt)}
-.chip.add{color:var(--mut);font-size:13px;opacity:.8}
-.epicker{display:flex;flex-wrap:wrap;gap:4px;width:100%;padding:6px;border-radius:14px;background:#0b0f26;border:1px solid #ffffff1f}
-.epicker button{width:42px;height:42px;font-size:22px;border-radius:12px;border:0;background:transparent}
-.epicker button.mine{background:#22d3ee26}
 
 .graph{background:#0d1118;border:1px solid #ffffff18;border-radius:20px;padding:12px 8px 12px;margin:0 0 14px}
 .graph h3{margin:0 0 6px 8px;font-size:17px}
@@ -242,3 +234,22 @@ button.add.rep{background:linear-gradient(135deg,#7c5cff66,#22d3ee55)}
 .mini.streakline{color:#ffb27a}.mini.risk{color:#ffd58a}
 
 .bav.tap{cursor:zoom-in}
+
+/* Reactions: chips under a message and the floating tapback bar */
+.rchips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.rchip{height:28px;min-width:28px;padding:0 8px;border-radius:14px;border:1px solid #ffffff22;background:#ffffff12;color:var(--txt);display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:13px}
+.rchip i{font-style:normal;font-size:15px;line-height:1}.rchip span{margin:0;font-size:12px;font-weight:600;color:var(--mut)}
+.rchip.mine{border-color:#22d3ee;background:#22d3ee2e}.rchip.mine span{color:var(--txt)}
+.rchip:active{transform:scale(.92)}
+.rscrim{position:fixed;inset:0;z-index:95;-webkit-tap-highlight-color:transparent}
+.rbar{position:fixed;display:flex;gap:2px;padding:4px 6px;max-width:calc(100vw - 16px);border-radius:99px;background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid #ffffff26;box-shadow:0 10px 30px #000a;animation:rpop .28s cubic-bezier(.2,1.4,.4,1) both}
+.rbar button{width:42px;height:44px;border-radius:50%;border:0;background:transparent;font-size:23px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center;transition:transform .12s}
+.rbar button:active{transform:scale(1.3)}.rbar button.mine{background:#22d3ee33;box-shadow:inset 0 0 0 1.5px #22d3ee}
+.rbar button:focus-visible,.rchip:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+@keyframes rpop{from{opacity:0;transform:scale(.6) translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.rbar{animation:none}.rbar button,.rchip{transition:none}.rchip:active,.rbar button:active{transform:none}}
+@media (prefers-color-scheme:light){:root{--card:#ffffff}.rbar{border-color:#00000018;box-shadow:0 10px 30px #0003}}
+.rbar button.more{font-size:26px;font-weight:300;color:var(--mut)}
+.rbar .rtype{width:210px;height:44px;border:0;background:transparent;color:var(--txt);font-size:20px;padding:0 10px;outline:none}
+.rbar .rtype::placeholder{font-size:14px;color:var(--mut)}
+.rbar button.copy{width:auto;padding:0 9px;border-radius:22px;font-size:14px;font-weight:600;color:var(--mut);border-left:1px solid #ffffff1f;border-radius:0 22px 22px 0;margin-left:2px}

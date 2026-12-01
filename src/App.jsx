@@ -7,6 +7,7 @@ import Today from "./Today.jsx";
 import Beer from "./Beer.jsx";
 import Notify from "./Notify.jsx";
 import Streak from "./Streak.jsx";
+import { Chips, Bar } from "./Reactions.jsx";
 import { calendarStats } from "./calendar.js";
 import { leavePush } from "./push.js";
 import PhotoPrompt, { seen, markSeen } from "./PhotoPrompt.jsx";
@@ -121,44 +122,22 @@ function Lightbox({ m, reps, onClose }) {
   );
 }
 
-const EMOJI = ["👍", "❤️", "😂", "🔥", "💪", "😮", "😢", "🙏"];
-
-// Reaction chips under a message (tap a chip to add or remove yours) and a small + that opens the picker.
-// Long-pressing the message opens the same picker.
-function Reacts({ m, names, me, open, setOpen, react }) {
-  const chips = Object.entries(m.re || {}).filter(([, who]) => who.length);
-  return (
-    <div className="reacts">
-      {chips.map(([e, who]) => (
-        <button key={e} className={"chip" + (who.includes(me) ? " mine" : "")} title={who.map((i) => names[i]).join(", ")} onClick={() => react(m.id, e)}>
-          {e} <span>{who.length}</span>
-        </button>
-      ))}
-      <button className="chip add" aria-label="Add reaction" onClick={() => setOpen(open ? null : m.id)}>{open ? "✕" : "☺+"}</button>
-      {open && (
-        <div className="epicker">
-          {EMOJI.map((e) => (
-            <button key={e} className={(m.re?.[e] || []).includes(me) ? "mine" : ""} onClick={() => { react(m.id, e); setOpen(null); }}>{e}</button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Long-press (about half a second, finger not moving) calls fn; a scroll or lift cancels it.
+// Long-press (350 ms, finger not moving) calls fn; a scroll or lift cancels it.
 function useHold(fn) {
   const t = useRef(null);
   const stop = () => { clearTimeout(t.current); t.current = null; };
-  return { onTouchStart: () => { stop(); t.current = setTimeout(() => { t.current = null; fn(); }, 500); }, onTouchMove: stop, onTouchEnd: stop, onTouchCancel: stop, onContextMenu: (e) => { e.preventDefault(); fn(); } };
+  return { onTouchStart: () => { stop(); t.current = setTimeout(() => { t.current = null; fn(); }, 350); }, onTouchMove: stop, onTouchEnd: stop, onTouchCancel: stop, onContextMenu: (e) => { e.preventDefault(); fn(); } };
 }
 
-function Item({ m, names, me, open, setOpen, react, children }) {
-  const hold = useHold(() => setOpen(m.id));
+function Item({ m, names, me, openBar, react, children }) {
+  const el = useRef(null);
+  const open = () => { const r = el.current.getBoundingClientRect(); openBar(m, { top: r.top, bottom: r.bottom, left: r.left, width: r.width }); };
+  const hold = useHold(() => { navigator.vibrate?.(12); open(); }); // light haptic where the browser allows it (Android)
   return (
-    <div className={"msg" + (m.type === "photo" ? " photo" : "") + (m.type === "done" ? " done" : "")} style={m.type === "done" ? { "--pc": COLORS[m.i] } : undefined} {...hold}>
+    <div ref={el} className={"msg" + (m.type === "photo" ? " photo" : "") + (m.type === "done" ? " done" : "")} style={m.type === "done" ? { "--pc": COLORS[m.i] } : undefined} {...hold}
+      onClick={(e) => { if (!e.target.closest("button,img,a")) open(); }}>
       {children}
-      <Reacts m={m} names={names} me={me} open={open === m.id} setOpen={setOpen} react={react} />
+      <Chips m={m} names={names} me={me} react={react} />
     </div>
   );
 }
@@ -167,7 +146,7 @@ function Board({ names, me }) {
   const [feed, setFeed] = useState([]);
   const [text, setText] = useState("");
   const [big, setBig] = useState(null);
-  const [open, setOpen] = useState(null); // id of the message whose emoji picker is showing
+  const [bar, setBar] = useState(null); // { m, at }: the message whose reaction bar is showing
   const react = async (id, emoji) => {
     const r = await fetch("/messages", authed({ react: { id, emoji } }));
     if (r.status === 401) return lost();
@@ -198,7 +177,7 @@ function Board({ names, me }) {
         <button className="send">Post</button>
       </form>
       {feed.map((m) => (
-        <Item key={m.id} m={m} names={names} me={me} open={open} setOpen={setOpen} react={react}>
+        <Item key={m.id} m={m} names={names} me={me} openBar={(mm, at) => setBar({ id: mm.id, at })} react={react}>
           {m.type === "done" ? (() => {
             const hit = MILES.find((x) => x[0] === m.n), left = 100 - m.n;
             return (<>
@@ -220,6 +199,7 @@ function Board({ names, me }) {
           </>) : <p>{m.text}</p>}
         </Item>
       ))}
+      {bar && feed.find((x) => x.id === bar.id) && <Bar m={feed.find((x) => x.id === bar.id)} at={bar.at} me={me} react={react} onClose={() => setBar(null)} />}
       {big && <Lightbox m={big} reps={reps(big)} onClose={() => setBig(null)} />}
     </div>
   );
