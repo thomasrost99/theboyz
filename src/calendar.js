@@ -1,8 +1,11 @@
 // Calendar side of the challenge: streaks, skipped days and the estimated finish. Pure functions, no I/O.
 //
-// Day numbers (1..100) are the exercises; calendar days are real dates. Calendar day c is start + (c - 1) days, and the plan
-// expects Day n to be finished on calendar day n. `start` is derived from each person's own data (see startOf): the date of their
-// first dated check-in minus the days finished before check-in times were recorded (the "seeded" days).
+// Day numbers (1..100) are the exercises; calendar days are real dates. Everyone started together, so there is ONE shared
+// start date (START = Day 1) and ONE target date (calendar day 100); calendar day c is START + (c - 1) days and the plan expects
+// Day n to be finished on calendar day n. START is Tommy's Day 1 as derived from his record on 2026-12-01 (his first timed
+// check-in, Day 30, was on Nov 18, and Days 1-29 before it had no times, so Day 1 = Oct 20). The other three records agree
+// within a day or two (Jack matches, Hayden is one day behind, Rob two ahead on Nov 18).
+export const START = "2026-10-20";
 export const DAY = 86400000;
 export const TARGET_DAYS = 100;
 export const EST_MIN_HISTORY = 7;   // calendar days of history needed before an estimate is shown
@@ -11,20 +14,9 @@ const utc = (k) => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10))
 
 // Local calendar date of an instant as "YYYY-MM-DD" (phone local time, so "today" is the person's today).
 export const dkey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const addDays = (key, n) => new Date(utc(key) + n * DAY).toISOString().slice(0, 10);
-export const calIdx = (key, start) => Math.round((utc(key) - utc(start)) / DAY) + 1;
-export const fmtDate = (c, start) => new Date(utc(start) + (c - 1) * DAY + 12 * 3600e3).toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
+export const calIdx = (key, start = START) => Math.round((utc(key) - utc(start)) / DAY) + 1;
+export const fmtDate = (c, start = START) => new Date(utc(start) + (c - 1) * DAY + 12 * 3600e3).toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
 export const plan = (n) => (n * (n + 1)) / 2;
-
-// Date of this person's Day 1. Days finished before check-in times were recorded (the seeded ones) are treated as done on
-// consecutive days on plan, so Day d0 (the first one with a time) falls on calendar day d0: start = its date - (d0 - 1).
-// With no timed check-in at all, everything finished is assumed done up to yesterday.
-export function startOf(days, logs, now = Date.now()) {
-  let first = null;
-  days.forEach((on, j) => { const at = on && logs?.[j + 1]?.at; if (at && (!first || at < first.at)) first = { at, day: j + 1 }; });
-  if (first) return addDays(dkey(first.at), -(first.day - 1));
-  return addDays(dkey(now), -(days.lastIndexOf(true) + 1));
-}
 
 // Calendar day on which each finished day counts. A day with a check-in time counts on that date; a day without one
 // (seeded) is assumed done on plan, i.e. on calendar day = its day number.
@@ -40,7 +32,7 @@ export function calOf(days, logs, start) {
 
 // Everything the person page, the home card and the graph need.
 export function calendarStats(days, logs, now = Date.now()) {
-  const start = startOf(days, logs, now);
+  const start = START;
   const done = calOf(days, logs, start);
   const date = (c) => fmtDate(c, start);
   const C = Math.max(1, calIdx(dkey(now), start)); // today's calendar day
@@ -56,27 +48,26 @@ export function calendarStats(days, logs, now = Date.now()) {
   const next = days.indexOf(false) + 1; // first unfinished day, 0 when all 100 are done
   const atRisk = streak > 0 && !doneToday && count < TARGET_DAYS;
   const cum = (c) => done.reduce((t, x) => (x.c <= c ? t + x.day : t), 0); // reps of one exercise finished by the end of calendar day c
-  const skipped = Math.max(0, L - [...set].filter((c) => c <= L).length);
+  const skipped = Math.max(0, L - count); // calendar days passed minus days finished = days behind the shared plan (catching up makes them up)
   // line of "you by calendar day" up to the last finished calendar day
   const upto = Math.min(L, 400);
   const line = [[0, 0]];
   for (let c = 1; c <= upto; c++) line.push([c, cum(c)]);
   const tot = cum(L);
-  return { start, date, set, C, L, doneToday, streak, best, atRisk, count, next, skipped, line, tot, behind: plan(Math.min(L, 100)) - tot, estimate: estimate({ set, L, count, C, doneToday }) };
+  return { start, date, set, C, L, doneToday, streak, best, atRisk, count, next, skipped, line, tot, behind: plan(Math.min(L, 100)) - tot, estimate: estimate({ done, L, count }) };
 }
 
 // Estimated finish from the person's own rest rate: skipped days / calendar days over the whole history, or only the last 30
 // calendar days when the history is longer. Each future calendar day finishes a day with probability 1 - rest, so the days
 // left need left / (1 - rest) calendar days. Returns { kind: "done" | "early" | "stalled" | "ok", ... }.
-export function estimate({ set, L, count, C, doneToday }) {
+export function estimate({ done, L, count }) {
   const target = TARGET_DAYS; // original target: calendar day 100
   if (count >= TARGET_DAYS) return { kind: "done", target };
   const from = L > EST_WINDOW ? L - EST_WINDOW + 1 : 1;
   const span = L - from + 1;
   if (span < EST_MIN_HISTORY || count < 3) return { kind: "early", target };
-  let did = 0;
-  for (let c = from; c <= L; c++) if (set.has(c)) did++;
-  const rest = (span - did) / span;                 // share of calendar days with no check-off
+  const did = done.filter((x) => x.c >= from && x.c <= L).length; // days finished in the window (a catch-up day counts)
+  const rest = Math.max(0, (span - did) / span);    // share of calendar days with no finished day
   if (did === 0) return { kind: "stalled", target, restPer10: 10 };
   const left = TARGET_DAYS - count;
   const need = Math.ceil(left / (1 - rest) - 1e-9);        // calendar days still needed, counting from the day after L

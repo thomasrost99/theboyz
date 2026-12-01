@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calIdx, dkey, calendarStats, projection, startOf } from "./calendar.js";
-
-const START = "2026-10-22"; // arbitrary base for building test data; the code derives each person's own start
+import fs from "node:fs";
+import { START, calIdx, dkey, calendarStats, projection } from "./calendar.js";
 
 const at = (c, h = 12) => { const [y, m, d] = START.split("-").map(Number); return new Date(y, m - 1, d + c - 1, h).getTime(); }; // noon local on calendar day c
 // A person who finished days on the given calendar days (day numbers 1..n in order), all with check-in times.
@@ -14,10 +13,10 @@ function person(cals) {
 const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 test("calendar index and fmt are relative to a start date", () => {
-  assert.equal(calIdx("2026-10-22", START), 1);
-  assert.equal(calIdx("2026-11-18", START), 28);
-  assert.equal(calIdx("2027-01-29", START), 100);
-  assert.equal(dkey(at(5)), "2026-10-26");
+  assert.equal(calIdx("2026-10-20", START), 1);
+  assert.equal(calIdx("2026-11-18", START), 30);
+  assert.equal(calIdx("2027-01-27", START), 100);
+  assert.equal(dkey(at(5)), "2026-10-24");
 });
 
 // Tommy's real record on 2026-12-01 (read from the live API): Days 1-29 done without check-in times, Days 30-42 checked on
@@ -27,7 +26,7 @@ test("real record: seeded days plus daily check-ins is one unbroken streak, 0 sk
   for (let d = 1; d <= 42; d++) days[d - 1] = true;
   for (let d = 30; d <= 42; d++) logs[d] = { at: new Date(2026, 10, 18 + (d - 30), 12, 30).getTime() };
   const now = new Date(2026, 11, 1, 7, 58).getTime();
-  assert.equal(startOf(days, logs, now), "2026-10-20"); // Day 30 on Nov 18 => Day 1 on Oct 20
+  assert.equal(START, "2026-10-20"); // Day 30 on Nov 18 => Day 1 on Oct 20, shared by everyone
   const s = calendarStats(days, logs, now);
   assert.deepEqual([s.streak, s.best, s.skipped, s.count, s.atRisk, s.doneToday], [42, 42, 0, 42, true, false]);
   assert.equal(s.behind, 0);
@@ -37,6 +36,26 @@ test("real record: seeded days plus daily check-ins is one unbroken streak, 0 sk
   days[42] = true; logs[43] = { at: new Date(2026, 11, 1, 8).getTime() };
   const t = calendarStats(days, logs, new Date(2026, 11, 1, 9).getTime());
   assert.deepEqual([t.streak, t.skipped, t.atRisk], [43, 0, false]);
+});
+
+test("real records of all four (read from the live API on 2026-12-01): one shared start and target, each person against the shared plan", () => {
+  const r = JSON.parse(fs.readFileSync(new URL("../test/real-2026-12-01.json", import.meta.url), "utf8"));
+  const now = new Date(2026, 11, 1, 8, 0).getTime(); // morning of Dec 1: calendar day 43, nobody has finished today yet except Hayden (07:27)
+  const out = r.names.map((n, i) => {
+    const days = Array(100).fill(false), logs = {};
+    for (const d of r.days[i]) days[d - 1] = true;
+    for (const [d, a] of Object.entries(r.at[i])) logs[d] = { at: a };
+    const s = calendarStats(days, logs, now);
+    return { n, count: s.count, C: s.C, streak: s.streak, skipped: s.skipped, behind: s.behind, kind: s.estimate.kind, finish: s.estimate.finish && s.date(s.estimate.finish), target: s.date(100), start: s.start };
+  });
+
+  assert.ok(out.every((o) => o.start === "2026-10-20" && o.target === "Jan 27" && o.C === 43));
+  const by = Object.fromEntries(out.map((o) => [o.n, o]));
+  assert.deepEqual([by.Tommy.count, by.Tommy.streak, by.Tommy.skipped, by.Tommy.behind, by.Tommy.finish], [42, 42, 0, 0, "Jan 27"]);
+  for (const n of ["Hayden", "Rob", "Jack"]) { assert.ok(by[n].skipped > 0 && by[n].behind > 0, n); assert.equal(by[n].kind, "ok"); assert.notEqual(by[n].finish, "Jan 27"); }
+  assert.ok(by.Hayden.streak >= 1 && by.Hayden.skipped === 43 - 36); // he finished Dec 1 already, so 43 calendar days minus 36 days finished
+  assert.equal(by.Rob.skipped, 42 - 40); assert.equal(by.Jack.skipped, 42 - 38);
+
 });
 
 test("a real gap in dated check-ins is a skipped day; seeded days never are", () => {
@@ -66,7 +85,7 @@ test("seeded days without a time count as on-plan calendar days; catching up two
   days[29] = true; logs[30] = { at: at(31) };       // day 30 done on calendar day 31 (30 skipped)
   days[30] = true; logs[31] = { at: at(31, 20) };   // day 31 also on calendar day 31
   const s = calendarStats(days, logs, at(31, 22));
-  assert.equal(s.count, 31); assert.equal(s.skipped, 1); assert.equal(s.streak, 1); assert.equal(s.best, 29);
+  assert.equal(s.count, 31); assert.equal(s.skipped, 0); // caught up: 31 days done by calendar day 31 assert.equal(s.streak, 1); assert.equal(s.best, 29);
   assert.equal(s.tot, (31 * 32) / 2);
   assert.equal(s.behind, 0); // 31 days of reps by calendar day 31 = on the plan despite the catch-up
 });
