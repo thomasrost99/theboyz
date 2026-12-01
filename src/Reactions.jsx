@@ -35,12 +35,12 @@ export function Chips({ m, names, me, react }) {
 // The floating pill. `at` = { top, bottom, left, width } of the message in viewport pixels; it sits above the message, or
 // below it when there is no room. Closes on outside tap, Escape or scroll.
 export function Bar({ m, at, me, react, onClose }) {
-  const ref = useRef(null);
+  const ref = useRef(null), inp = useRef(null);
   const [typing, setTyping] = useState(false); // the "+" opens a one-emoji text box so the phone's own emoji keyboard can pick any emoji
   useEffect(() => {
     const k = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k); window.addEventListener("scroll", onClose, { passive: true, once: true });
-    if (!typing) ref.current?.querySelector("button")?.focus({ preventScroll: true });
+    ref.current?.querySelector("button")?.focus({ preventScroll: true });
     return () => { window.removeEventListener("keydown", k); window.removeEventListener("scroll", onClose); };
   }, []);
   const W = 7 * 44 + 12 + (m.text ? 58 : 0), vw = window.innerWidth;
@@ -49,13 +49,14 @@ export function Bar({ m, at, me, react, onClose }) {
   const style = { left, top: above ? at.top - 56 : at.bottom + 8, transformOrigin: above ? "50% 100%" : "50% 0%" };
   return (
     <div className="rscrim" onClick={onClose}>
-      <div ref={ref} className="rbar" style={style} role="toolbar" aria-label="React to this message" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="rbar" style={style} role="toolbar" aria-label="React to this message" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+        {/* The input is always in the DOM and on screen (tiny and transparent until "+" is tapped) because iOS only opens the keyboard
+            when focus() runs synchronously inside the tap on an input that already exists and is visible, at 16px or more. */}
+        <input ref={inp} className={"rtype" + (typing ? " on" : "")} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} maxLength={16}
+          placeholder="type or pick an emoji" aria-label="Type or pick one emoji" tabIndex={typing ? 0 : -1}
+          onChange={(e) => { const x = firstEmoji(e.target.value); if (x) { navigator.vibrate?.(10); react(m.id, x); onClose(); } else e.target.value = ""; }} />
         {typing ? (
-          <>
-            <input className="rtype" autoFocus inputMode="text" autoComplete="off" autoCorrect="off" maxLength={16} placeholder="Tap 🙂 on your keyboard" aria-label="Type or pick one emoji"
-              onChange={(e) => { const x = firstEmoji(e.target.value); if (x) { navigator.vibrate?.(10); react(m.id, x); onClose(); } }} />
-            <button aria-label="Cancel" onClick={() => setTyping(false)}>✕</button>
-          </>
+          <button aria-label="Cancel" onClick={() => { inp.current?.blur(); setTyping(false); }}>✕</button>
         ) : (
           <>
             {SET.map(([e, label]) => {
@@ -63,7 +64,7 @@ export function Bar({ m, at, me, react, onClose }) {
               return <button key={e} className={mine ? "mine" : ""} aria-label={mine ? `Remove ${label}` : label} aria-pressed={mine}
                 onClick={() => { navigator.vibrate?.(10); react(m.id, e); onClose(); }}>{e}</button>;
             })}
-            <button className="more" aria-label="More emoji: open the emoji keyboard" onClick={() => setTyping(true)}>+</button>
+            <button className="more" aria-label="More emoji: open the emoji keyboard" onClick={() => { inp.current?.focus(); setTyping(true); }}>+</button>
             {m.text && <button className="copy" aria-label="Copy message text" onClick={() => { navigator.clipboard?.writeText(m.text).catch(() => {}); onClose(); }}>Copy</button>}
           </>
         )}
