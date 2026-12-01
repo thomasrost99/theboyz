@@ -7,7 +7,7 @@ import Today from "./Today.jsx";
 import Beer from "./Beer.jsx";
 import Notify from "./Notify.jsx";
 import Streak from "./Streak.jsx";
-import { Chips, Bar } from "./Reactions.jsx";
+import { Chips, Bar, EmojiSheet } from "./Reactions.jsx";
 import { calendarStats } from "./calendar.js";
 import { leavePush } from "./push.js";
 import PhotoPrompt, { seen, markSeen } from "./PhotoPrompt.jsx";
@@ -146,6 +146,7 @@ function Board({ names, me }) {
   const [feed, setFeed] = useState([]);
   const [text, setText] = useState("");
   const [big, setBig] = useState(null);
+  const [pick, setPick] = useState(null); // id of the message whose full emoji sheet is open
   const [bar, setBar] = useState(null); // { m, at }: the message whose reaction bar is showing
   const react = async (id, emoji) => {
     const r = await fetch("/messages", authed({ react: { id, emoji } }));
@@ -199,7 +200,8 @@ function Board({ names, me }) {
           </>) : <p>{m.text}</p>}
         </Item>
       ))}
-      {bar && feed.find((x) => x.id === bar.id) && <Bar m={feed.find((x) => x.id === bar.id)} at={bar.at} me={me} react={react} onClose={() => setBar(null)} />}
+      {bar && feed.find((x) => x.id === bar.id) && <Bar m={feed.find((x) => x.id === bar.id)} at={bar.at} me={me} react={react} onClose={() => setBar(null)} onMore={() => { setPick(bar.id); setBar(null); }} />}
+      {pick && feed.find((x) => x.id === pick) && <EmojiSheet m={feed.find((x) => x.id === pick)} me={me} react={react} onClose={() => setPick(null)} />}
       {big && <Lightbox m={big} reps={reps(big)} onClose={() => setBig(null)} />}
     </div>
   );

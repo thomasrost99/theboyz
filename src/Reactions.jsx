@@ -1,16 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 // Board reactions, iMessage-tapback style: tap or long-press a message to get a small floating bar; the reactions already on a
 // message are small chips under it (mine highlighted, tap to add or remove yours). The server still accepts the two retired emoji
 // (😢 🙏) so older reactions keep showing as chips and can be removed; they just are not in the bar any more.
 export const SET = [["❤️", "Love"], ["👍", "Like"], ["😂", "Haha"], ["🔥", "Fire"], ["💪", "Strong"], ["😮", "Wow"]];
-// First emoji in what was typed (the phone's own emoji keyboard types it), or "" if there is none. Same rule as the server.
-const seg = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter() : null;
-export const firstEmoji = (t) => {
-  for (const { segment: x } of seg ? seg.segment(t) : [...t].map((c) => ({ segment: c })))
-    if (/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)/u.test(x) && !/\p{L}/u.test(x)) return x;
-  return "";
-};
 const NAME = { "😢": "Sad", "🙏": "Thanks" };
 
 export function Chips({ m, names, me, react }) {
@@ -32,11 +25,40 @@ export function Chips({ m, names, me, react }) {
   );
 }
 
+// "+" opens this bottom sheet: one scrollable grid of popular emoji (all Unicode 12 or older, so no phone shows a missing-glyph box),
+// plus the last few you used (kept on this phone). Plain emoji characters, so each phone draws its own. Tap outside or swipe down to close.
+const MORE = "😀😁😂🤣😅😊😍🥰😘😎🤩🤔😏😴😭😢😡🤯😱🥳🙄😬🤗🥺🤮😈💀🤡💩 👍👎👏🙌🙏💪👊✌️🤞🤝👀 ❤️🧡💛💚💙💜🖤💔💯 🔥⚡✨🎉🎊🏆🥇💥🚀👑💸🎯🏋️ 🍺🍻🍕🍔🍟🌮🍗🥩🍩☕".replace(/ /g, "");
+const seg = new Intl.Segmenter();
+export const MORE_LIST = [...seg.segment(MORE)].map((x) => x.segment);
+const RK = "recentEmoji";
+export const recent = () => { try { return JSON.parse(localStorage.getItem(RK) || "[]").slice(0, 8); } catch { return []; } };
+export const remember = (e) => { try { localStorage.setItem(RK, JSON.stringify([e, ...recent().filter((x) => x !== e)].slice(0, 8))); } catch {} };
+
+export function EmojiSheet({ m, me, react, onClose }) {
+  const y0 = useRef(null), box = useRef(null);
+  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  const pick = (e) => { navigator.vibrate?.(10); remember(e); react(m.id, e); onClose(); };
+  const btn = (e, k) => { const mine = (m.re?.[e] || []).includes(me); return <button key={k} className={mine ? "mine" : ""} aria-label={e} aria-pressed={mine} onClick={() => pick(e)}>{e}</button>; };
+  const rec = recent();
+  return (
+    <div className="esheet-scrim" onClick={onClose}>
+      <div ref={box} className="esheet" role="dialog" aria-label="Pick an emoji" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+        <div className="egrab" onTouchStart={(e) => { y0.current = e.touches[0].clientY; }}
+          onTouchMove={(e) => { const dy = e.touches[0].clientY - y0.current; if (dy > 0) box.current.style.transform = `translateY(${dy}px)`; }}
+          onTouchEnd={(e) => { const dy = e.changedTouches[0].clientY - y0.current; if (dy > 70) onClose(); else box.current.style.transform = ""; }}>
+          <i />
+        </div>
+        {rec.length > 0 && <><h3>Recent</h3><div className="egrid">{rec.map((e) => btn(e, "r" + e))}</div><h3>All</h3></>}
+        <div className="egrid">{MORE_LIST.map((e) => btn(e, e))}</div>
+      </div>
+    </div>
+  );
+}
+
 // The floating pill. `at` = { top, bottom, left, width } of the message in viewport pixels; it sits above the message, or
 // below it when there is no room. Closes on outside tap, Escape or scroll.
-export function Bar({ m, at, me, react, onClose }) {
-  const ref = useRef(null), inp = useRef(null);
-  const [typing, setTyping] = useState(false); // the "+" opens a one-emoji text box so the phone's own emoji keyboard can pick any emoji
+export function Bar({ m, at, me, react, onClose, onMore }) {
+  const ref = useRef(null);
   useEffect(() => {
     const k = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k); window.addEventListener("scroll", onClose, { passive: true, once: true });
@@ -50,24 +72,13 @@ export function Bar({ m, at, me, react, onClose }) {
   return (
     <div className="rscrim" onClick={onClose}>
       <div ref={ref} className="rbar" style={style} role="toolbar" aria-label="React to this message" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
-        {/* The input is always in the DOM and on screen (tiny and transparent until "+" is tapped) because iOS only opens the keyboard
-            when focus() runs synchronously inside the tap on an input that already exists and is visible, at 16px or more. */}
-        <input ref={inp} className={"rtype" + (typing ? " on" : "")} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} maxLength={16}
-          placeholder="type or pick an emoji" aria-label="Type or pick one emoji" tabIndex={typing ? 0 : -1}
-          onChange={(e) => { const x = firstEmoji(e.target.value); if (x) { navigator.vibrate?.(10); react(m.id, x); onClose(); } else e.target.value = ""; }} />
-        {typing ? (
-          <button aria-label="Cancel" onClick={() => { inp.current?.blur(); setTyping(false); }}>✕</button>
-        ) : (
-          <>
-            {SET.map(([e, label]) => {
-              const mine = (m.re?.[e] || []).includes(me);
-              return <button key={e} className={mine ? "mine" : ""} aria-label={mine ? `Remove ${label}` : label} aria-pressed={mine}
-                onClick={() => { navigator.vibrate?.(10); react(m.id, e); onClose(); }}>{e}</button>;
-            })}
-            <button className="more" aria-label="More emoji: open the emoji keyboard" onClick={() => { inp.current?.focus(); setTyping(true); }}>+</button>
-            {m.text && <button className="copy" aria-label="Copy message text" onClick={() => { navigator.clipboard?.writeText(m.text).catch(() => {}); onClose(); }}>Copy</button>}
-          </>
-        )}
+        {SET.map(([e, label]) => {
+          const mine = (m.re?.[e] || []).includes(me);
+          return <button key={e} className={mine ? "mine" : ""} aria-label={mine ? `Remove ${label}` : label} aria-pressed={mine}
+            onClick={() => { navigator.vibrate?.(10); remember(e); react(m.id, e); onClose(); }}>{e}</button>;
+        })}
+        <button className="more" aria-label="More emoji" onClick={onMore}>+</button>
+        {m.text && <button className="copy" aria-label="Copy message text" onClick={() => { navigator.clipboard?.writeText(m.text).catch(() => {}); onClose(); }}>Copy</button>}
       </div>
     </div>
   );
