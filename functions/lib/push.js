@@ -49,22 +49,25 @@ export function okEndpoint(url, env = {}) {
 }
 
 // Send one notification. Returns the HTTP status (0 if the fetch itself failed). 404/410 mean the device is gone.
-export async function sendOne(env, sub, msg, { ttl = 3600 } = {}) {
+// `topic` (collapses a still-queued push with the same topic) defaults to the tag; pass null for none. Apple answers 400 to the
+// topic "msg-2", so board-message pushes go without one (the tag still collapses them on the phone).
+export async function sendOne(env, sub, msg, { ttl = 3600, topic = msg.tag } = {}) {
   if (!env.VAPID_PRIVATE || !okEndpoint(sub.endpoint, env)) return 0;
   try {
     const r = await fetch(sub.endpoint, {
       method: "POST",
-      headers: { authorization: await vapidHeader(sub.endpoint, env), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: String(ttl), urgency: "normal", ...(msg.tag ? { topic: String(msg.tag).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}) },
+      headers: { authorization: await vapidHeader(sub.endpoint, env), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: String(ttl), urgency: "normal", ...(topic ? { topic: String(topic).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}) },
       body: await encrypt(JSON.stringify(msg), sub.p256dh, sub.auth),
     });
+    if (r.status >= 300) console.log("push send failed", JSON.stringify({ tag: msg.tag, status: r.status, host: new URL(sub.endpoint).hostname }));
     return r.status;
-  } catch { return 0; }
+  } catch (e) { console.log("push send error", JSON.stringify({ tag: msg.tag, error: String(e).slice(0, 80) })); return 0; }
 }
 
 // Send to many subscription rows; forget the ones the push service says are gone, note the ones that worked.
-export async function sendAll(env, D, subs, msg) {
+export async function sendAll(env, D, subs, msg, opts) {
   const out = await Promise.all(subs.map(async (s) => {
-    const st = await sendOne(env, s, msg);
+    const st = await sendOne(env, s, msg, opts);
     if (st === 404 || st === 410) await D.prepare("DELETE FROM push WHERE endpoint=?").bind(s.endpoint).run();
     else if (st >= 200 && st < 300) await D.prepare("UPDATE push SET last_ok=? WHERE endpoint=?").bind(Date.now(), s.endpoint).run();
     return st;

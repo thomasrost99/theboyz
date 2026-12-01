@@ -61,7 +61,7 @@ export async function notifyMessage(env, D, me, text) {
   if (!results.length) return [];
   const t = String(text).replace(/\s+/g, " ").trim();
   const preview = t.length > 90 ? t.slice(0, 89).trimEnd() + "…" : t;
-  return sendAll(env, D, results, { t: `${NAMES[me]} on the board`, b: preview, tag: `msg-${me}`, url: "/" });
+  return sendAll(env, D, results, { t: `${NAMES[me]} on the board`, b: preview, tag: `msg-${me}`, url: "/" }, { topic: null });
 }
 
 // Run from the scheduled Worker every 15 minutes: send each person's nudge once per local day if they haven't finished one today.

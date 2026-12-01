@@ -96,6 +96,7 @@ test("finishing a day pushes to the other people only, honoring their switch", {
   assert.equal(r.status, 200); await flush();
   assert.deepEqual(got.map((g) => g.url), ["/p0"]); // not Hayden (the actor), not Rob (off)
   assert.deepEqual(await text(got[0]), { t: "Boyz 100", b: "Hayden finished Day 31 ✅", tag: "done-1", url: "/#1" });
+  assert.equal(got[0].h.topic, "done-1"); // finish pushes keep their topic (these work on Apple)
   got = []; await j("api", { day: 31, on: true }, tokens[1]); await flush(); // the same day again is not a new finish
   assert.equal(got.length, 0);
   await j("push", { action: "prefs", finish: true }, tokens[2]);
@@ -163,6 +164,7 @@ test("board messages: off by default, opt-in per person, preview names the sende
   assert.equal(r.status, 200);
   assert.deepEqual(got.map((g) => g.url), ["/p0"]); // Tommy only: not Hayden (sender), not Rob (off)
   assert.deepEqual(await text(got[0]), { t: "Hayden on the board", b: "gym at 6 tomorrow?", tag: "msg-1", url: "/" });
+  assert.equal(got[0].h.topic, undefined); // Apple rejects the topic "msg-N" with a 400, so message pushes carry none
   got = []; await j("messages", { text: long }, tokens[2]); await flush(); // Rob posts: Tommy and Hayden hear it, preview is short
   assert.deepEqual(got.map((g) => g.url).sort(), ["/p0", "/p1"]);
   const m = await text(got[0]); assert.equal(m.t, "Rob on the board"); assert.ok(m.b.length <= 90 && m.b.endsWith("…"));

@@ -27,7 +27,7 @@ export async function onRequest(ctx) {
     const t = String(text || "").trim().slice(0, 500);
     if (t) {
       const r = await D.prepare("INSERT INTO msgs(name,text,ts) VALUES(?,?,?)").bind(NAMES[me], t, Date.now()).run();
-      if (r.meta?.changes) { const p = notifyMessage(env, D, me, t).catch(() => {}); if (ctx.waitUntil) ctx.waitUntil(p); else await p; } // opt-in pings; a push problem never fails the post
+      if (r.meta?.changes) { const p = notifyMessage(env, D, me, t).catch((e) => console.log("message push failed", String(e).slice(0, 120))); if (ctx.waitUntil) ctx.waitUntil(p); else await p; } // opt-in pings; a push problem never fails the post
     }
   }
   const [m, p, rx, ch] = await D.batch([
