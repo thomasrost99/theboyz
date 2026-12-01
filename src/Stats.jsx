@@ -1,3 +1,4 @@
+import { calendarStats } from "./calendar.js";
 const COLORS = ["#7c5cff", "#22d3ee", "#ffd34d", "#ff5c8a"];
 const DAY = 86400000;
 const dkey = (t) => new Date(t).toLocaleDateString("en-CA");
@@ -22,14 +23,13 @@ export function personStats(days, logs, now = Date.now()) {
     best = Math.max(best, run);
     prev = k;
   }
-  const today = dkey(now), yest = dkey(now - DAY);
-  const streak = prev === today || prev === yest ? run : 0;
   const week = ats.filter((t) => t >= now - 7 * DAY).length;
   const pace = week / 7; // days finished per calendar day, last 7 days
   const left = 100 - done.length;
   const eta = left === 0 ? "done" : pace > 0 ? new Date(now + Math.ceil(left / pace) * DAY).toLocaleDateString([], { month: "short", day: "numeric" }) : null;
   const photos = done.filter((d) => logs[d]?.photo).length;
-  return { done: done.length, target, ex, ats, dates, streak, best, week, pace, left, eta, photos };
+  const cs = calendarStats(days, logs, now); // same streak numbers as the person page and home cards
+  return { done: done.length, target, ex, ats, dates, streak: cs.streak, best: cs.best, week, pace, left, eta, photos };
 }
 
 function Line({ people, now }) {

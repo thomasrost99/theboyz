@@ -6,6 +6,8 @@ import Graph from "./Graph.jsx";
 import Today from "./Today.jsx";
 import Beer from "./Beer.jsx";
 import Notify from "./Notify.jsx";
+import Streak from "./Streak.jsx";
+import { calendarStats, fmtDate } from "./calendar.js";
 import { leavePush } from "./push.js";
 import PhotoPrompt, { seen, markSeen } from "./PhotoPrompt.jsx";
 import { useScrollLock } from "./lock.js";
@@ -390,7 +392,8 @@ export default function App() {
       {next > 0
         ? <Today key={next} day={next} me={me} prog={s.sess?.[who]?.[next]} mine={mine} held={held[next] || null} onHold={(b) => holdIt(next, b)} onRemove={() => removeHeld(next)} onAdd={(ex, n) => addRep(next, ex, n)} onUndo={() => undoRep(next)} />
         : <div className="next win"><b>👑 100 DAYS. LEGEND.</b></div>}
-      <Graph days={d} />
+      <Streak days={d} logs={s.logs?.[who]} mine={mine} name={s.names[who]} next={next} />
+      <Graph days={d} logs={s.logs?.[who]} />
       <div className="grid">
         {d.map((on, j) => (
           <button key={j} className={"day" + (mine ? "" : " ro") + (on ? " on" : "") + (on && (s.logs?.[who]?.[j + 1]?.photo || s.logs?.[who]?.[j + 1]?.push != null || s.logs?.[who]?.[j + 1]?.sit != null || s.logs?.[who]?.[j + 1]?.pull != null) ? " has" : "") + ((j + 1) % 10 === 0 ? " ten" : "") + (j + 1 === next ? " nxt" : "")}
@@ -434,6 +437,11 @@ export default function App() {
             <div className="who">
               <span className="name">{c > 0 ? ["👑 ", "🥈 ", "🥉 "][s.days.filter((d) => count(d) > c).length] || "" : ""}{s.names[i]}{i === me && <span className="you">YOU</span>}</span>
               <span className="mini">{t ? `${t[2]} ${t[1]} · ` : ""}{fmt(3 * sum(s.days[i]))} reps</span>
+              {(() => { const k = calendarStats(s.days[i], s.logs?.[i] || {}), e = k.estimate;
+                return <>
+                  <span className="mini streakline">🔥 {k.streak}-day streak · best {k.best}{k.atRisk ? <span className="risk"> · at risk today</span> : null}</span>
+                  {e.kind === "ok" && <span className="mini">Est. {fmtDate(e.finish)} · target {fmtDate(e.target)}</span>}
+                </>; })()}
               {(() => { const nx = s.days[i].indexOf(false) + 1, p = nx && s.sess?.[i]?.[nx];
                 return p && (p.push || p.sit || p.pull) ? <span className="mini prog">Day {nx} so far: {p.push}/{p.sit}/{p.pull} of {nx}</span> : null; })()}
             </div>

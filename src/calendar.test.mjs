@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { START, calIdx, dkey, calendarStats, projection, estimate, fmtDate } from "./calendar.js";
+
+const at = (c, h = 12) => { const [y, m, d] = START.split("-").map(Number); return new Date(y, m - 1, d + c - 1, h).getTime(); }; // noon local on calendar day c
+// A person who finished days on the given calendar days (day numbers 1..n in order), all with check-in times.
+function person(cals) {
+  const days = Array(100).fill(false), logs = {};
+  cals.forEach((c, k) => { days[k] = true; logs[k + 1] = { at: at(c) }; });
+  return { days, logs };
+}
+const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+test("calendar index: day 1 is the start, month ends and leap-free year change", () => {
+  assert.equal(calIdx(START), 1);
+  assert.equal(calIdx("2026-11-18"), 28);
+  assert.equal(calIdx("2027-01-29"), 100);
+  assert.equal(dkey(at(5)), "2026-10-26");
+  assert.equal(fmtDate(100), "Jan 29");
+});
+
+test("streak: counts back from today or yesterday, best is the longest run, at risk only when today is still open", () => {
+  const p = person([...seq(1, 10), ...seq(13, 20)]); // skipped 11 and 12
+  let s = calendarStats(p.days, p.logs, at(20, 20)); // evening of calendar day 20, finished today
+  assert.deepEqual([s.streak, s.best, s.atRisk, s.doneToday, s.skipped], [8, 10, false, true, 2]);
+  s = calendarStats(p.days, p.logs, at(21, 9)); // morning after: still alive, today open
+  assert.deepEqual([s.streak, s.best, s.atRisk, s.doneToday, s.L], [8, 10, true, false, 20]);
+  s = calendarStats(p.days, p.logs, at(22, 9)); // a full day with nothing: streak gone, not "at risk" any more
+  assert.deepEqual([s.streak, s.best, s.atRisk, s.skipped], [0, 10, false, 3]);
+});
+
+test("seeded days without a time count as on-plan calendar days; catching up two days in one date counts once", () => {
+  const days = Array(100).fill(false), logs = {};
+  for (let d = 1; d <= 28; d++) days[d - 1] = true; // seeded, no at
+  days[28] = true; logs[29] = { at: at(29) };
+  days[29] = true; logs[30] = { at: at(31) };       // day 30 done on calendar day 31 (30 skipped)
+  days[30] = true; logs[31] = { at: at(31, 20) };   // day 31 also on calendar day 31
+  const s = calendarStats(days, logs, at(31, 22));
+  assert.equal(s.count, 31); assert.equal(s.skipped, 1); assert.equal(s.streak, 1); assert.equal(s.best, 29);
+  assert.equal(s.tot, (31 * 32) / 2);
+  assert.equal(s.behind, 0); // 31 days of reps by calendar day 31 = on the plan despite the catch-up
+});
+
+test("behind the plan: skipped days pull the calendar line under the curve", () => {
+  const p = person([...seq(1, 10), ...seq(13, 22)]); // 20 days done by calendar day 22, two skipped
+  const s = calendarStats(p.days, p.logs, at(22, 20));
+  assert.equal(s.tot, 210); assert.equal(s.skipped, 2);
+  assert.equal(s.behind, (22 * 23) / 2 - 210); // plan(22) - 210
+  assert.deepEqual(s.line.at(-1), [22, 210]);
+});
+
+test("estimate: too little history, then pace-based over the whole history or the last 30 days, then done", () => {
+  let p = person(seq(1, 5)), s = calendarStats(p.days, p.logs, at(5, 20));
+  assert.equal(s.estimate.kind, "early");
+  p = person([1, 2, 3, 5, 6, 7, 9, 10, 11, 13]); // 10 done over 13 calendar days
+  s = calendarStats(p.days, p.logs, at(13, 20));
+  const e = s.estimate;
+  assert.equal(e.kind, "ok"); assert.equal(e.whole, true); assert.equal(e.windowDays, 13);
+  assert.ok(Math.abs(e.rest - 3 / 13) < 1e-9);
+  assert.equal(e.finish, 13 + Math.ceil(90 / (10 / 13) - 1e-9)); // 90 days left at 10 per 13 calendar days
+  assert.ok(e.late > 0);
+  // a perfect person finishes exactly on target
+  p = person(seq(1, 20)); s = calendarStats(p.days, p.logs, at(20, 20));
+  assert.equal(s.estimate.finish, 100); assert.equal(s.estimate.late, 0); assert.equal(s.estimate.restPer10, 0);
+  // long history: only the last 30 calendar days count (40 perfect days, then 30 days at 1 in 2)
+  const cals = [...seq(1, 40), ...seq(41, 70).filter((c) => c % 2 === 0)];
+  p = person(cals); s = calendarStats(p.days, p.logs, at(70, 20));
+  assert.equal(s.estimate.whole, false); assert.equal(s.estimate.windowDays, 30); assert.ok(Math.abs(s.estimate.rest - 0.5) < 1e-9);
+  // nothing in the window: stalled, no date
+  p = person(seq(1, 10)); s = calendarStats(p.days, p.logs, at(60, 9));
+  assert.equal(s.estimate.kind, "stalled");
+  // finished
+  const all = person(seq(1, 100)); s = calendarStats(all.days, all.logs, at(105, 9));
+  assert.equal(s.estimate.kind, "done"); assert.equal(s.atRisk, false);
+});
+
+test("projection ends at all 100 days on the estimated finish day and never decreases", () => {
+  const p = person([1, 2, 3, 5, 6, 7, 9, 10, 11, 13]);
+  const s = calendarStats(p.days, p.logs, at(13, 20)), pr = projection(p.days, s);
+  assert.deepEqual(pr.at(-1), [s.estimate.finish, 5050]);
+  assert.equal(pr[0][0], 14);
+  for (let i = 1; i < pr.length; i++) assert.ok(pr[i][1] >= pr[i - 1][1] && pr[i][0] > pr[i - 1][0]);
+  assert.deepEqual(projection(person(seq(1, 5)).days, calendarStats(person(seq(1, 5)).days, person(seq(1, 5)).logs, at(5, 20))), []);
+});
