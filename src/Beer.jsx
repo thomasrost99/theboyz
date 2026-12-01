@@ -2,34 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { INSULTS } from "./insults.js";
 import { CONFIRM_STEPS, STEPS } from "./jackchain.js";
 import { buildMessage, shareMessage } from "./share.js";
-import { useScrollLock } from "./lock.js";
+import Avatar from "./Avatar.jsx";
 
 const COLORS = ["#7c5cff", "#22d3ee", "#ffd34d", "#ff5c8a"];
-// Round photo avatar (all four); falls back to the name's initial if the image fails to load.
-function Avatar({ src, name, onOpen }) {
-  const [bad, setBad] = useState(false);
-  return bad
-    ? <i className="bav">{name[0]}</i>
-    : <img className={"bav" + (onOpen ? " tap" : "")} src={src} alt={onOpen ? `${name}: tap for the full photo` : ""} width="512" height="512" onError={() => setBad(true)} onClick={onOpen || undefined} />;
-}
-
-// Round avatars by player index. Rob's is a tight crop for the small circle only; tapping it opens the whole photo with its caption.
-const AVATARS = { 0: "/avatars/tommy.jpg", 1: "/avatars/hayden.jpg", 2: "/avatars/rob.jpg", 3: "/avatars/jack.jpg" };
-const FULL = { 2: "/avatars/rob-full.jpg" };
 const PLAYERS = [0, 1, 2, 3];
 const midnight = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-
-// The whole photo, uncropped (Rob's profile picture); tap anywhere to close.
-function Full({ src, name, onClose }) {
-  useScrollLock();
-  return (
-    <div className="scrim lightbox" onClick={onClose}>
-      <button className="xbtn top" aria-label="Close" onClick={onClose}>✕</button>
-      <img alt={name} src={src} />
-      <div className="cap">{name} <span>(tap to close)</span></div>
-    </div>
-  );
-}
 
 // One popup of Jack's confirmation chain. Layout/position change every step; cancelling restarts the chain next time.
 // Taps in the first 400 ms are ignored so he can't just mash the same spot.
@@ -57,14 +34,13 @@ function Confirm({ step, total, onYes, onNo }) {
 
 // Beer tab. Everyone sees everyone's counts; only the signed-in person's own card has the + and undo.
 // Only Jack (3), when he adds his own beer, gets a random insult popup (never the same one twice in a row).
-export default function Beer({ names, me, authed, lost, onBack }) {
+export default function Beer({ names, me, av, onAvatar, authed, lost, onBack }) {
   const [d, setD] = useState(null);
   const [bump, setBump] = useState({}); // person -> counter for re-triggering the pop animation
   const [insult, setInsult] = useState(null);
   const [chain, setChain] = useState(-1); // Jack's confirmation step, -1 = not running
   const last = useRef(-1);
   const [note, setNote] = useState(null); // share feedback toast
-  const [big, setBig] = useState(null); // player whose full photo is open
   const busy = useRef(0);
   const load = () => fetch("/beer?since=" + midnight()).then((r) => r.json()).then((x) => { if (!busy.current) setD(x); }).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, []);
@@ -120,8 +96,8 @@ export default function Beer({ names, me, authed, lost, onBack }) {
       {!d ? <p className="hint">Loading…</p> : PLAYERS.map((i) => {
         const mine = i === me;
         return (
-          <div key={i} className={"beercard" + (mine ? " mine" : "") + (AVATARS[i] ? " herocard" : "")} style={{ "--pc": COLORS[i] }}>
-            <div className="bname">{AVATARS[i] && <Avatar src={AVATARS[i]} name={names[i]} onOpen={FULL[i] ? () => setBig(i) : null} />}{names[i]}{mine && <span className="you">YOU</span>}</div>
+          <div key={i} className={"beercard" + (mine ? " mine" : "") + " herocard"} style={{ "--pc": COLORS[i] }}>
+            <div className="bname"><Avatar i={i} av={av} name={names[i]} onOpen={onAvatar} />{names[i]}{mine && <span className="you">YOU</span>}</div>
             <div className="bnums">
               <div className="bbig"><b key={bump[i] || 0} className="bpop">{d.total[i]}</b><span>total</span></div>
               <div className="bbig small"><b>{d.today[i]}</b><span>today</span></div>
@@ -137,7 +113,6 @@ export default function Beer({ names, me, authed, lost, onBack }) {
         );
       })}
       {canPlay && <p className="hint">Only you can change your own count. "Today" resets at midnight on your phone.</p>}
-      {big !== null && <Full src={FULL[big]} name={names[big]} onClose={() => setBig(null)} />}
       {chain >= 0 && <Confirm step={chain} total={CONFIRM_STEPS} onYes={yes} onNo={() => setChain(-1)} />}
       {note && <div className="toast" key={note}>{note}</div>}
       {insult && <div className="insult" key={insult.n} onClick={() => setInsult(null)}>🍺 {insult.text}</div>}

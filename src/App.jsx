@@ -7,6 +7,8 @@ import Today from "./Today.jsx";
 import Beer from "./Beer.jsx";
 import Notify from "./Notify.jsx";
 import Streak from "./Streak.jsx";
+import Avatar from "./Avatar.jsx";
+import Profile from "./Profile.jsx";
 import { Chips, Bar, EmojiSheet } from "./Reactions.jsx";
 import { calendarStats } from "./calendar.js";
 import { leavePush } from "./push.js";
@@ -233,6 +235,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [me, setMe] = useState(getMe);
   const [sheet, setSheet] = useState(null);
+  const [profile, setProfile] = useState(null); // person whose profile-photo sheet is open
   const [pp, setPp] = useState(null); // day whose "add a photo?" card is showing (only right after you check it off)
   // One view: null = home, 0..3 = a person's page, "stats". History rule: home -> sub-page pushes ONE entry;
   // sub-page -> sub-page replaces it; back (swipe or button) always lands on home. A deep link gets a home entry below it.
@@ -302,6 +305,7 @@ export default function App() {
     <>
       <div className="blobs"><i /><i /><i /></div>
       <div className="wrap">{kids}</div>
+      {profile !== null && s && me !== null && <Profile i={profile} names={s.names} me={me} tok={tok()} onClose={() => setProfile(null)} onChanged={refresh} say={setToast} />}
       {toast && <div className="toast" key={toast}>{toast}</div>}
     </>
   );
@@ -391,7 +395,7 @@ export default function App() {
     </>);
   }
 
-  if (view === "beer") return shell(<Beer names={s.names} me={me} authed={authed} lost={lost} onBack={() => go(null)} />);
+  if (view === "beer") return shell(<Beer names={s.names} me={me} av={s.av} onAvatar={setProfile} authed={authed} lost={lost} onBack={() => go(null)} />);
 
   if (stats) return shell(<Stats s={s} me={me} onBack={() => go(null)} onOpen={(i) => go(i)} />);
 
@@ -415,7 +419,7 @@ export default function App() {
       return (
         <div className={"card" + (i === me ? " mine" : "")} key={i} style={{ animationDelay: rank * 70 + "ms" }} onClick={() => go(i)}>
           <div className="top">
-            <Ring pct={c} />
+            <div className="pring"><Ring pct={c} size={96} /><Avatar i={i} av={s.av} name={s.names[i]} className="pav" onOpen={setProfile} /></div>
             <div className="who">
               <span className="name">{c > 0 ? ["👑 ", "🥈 ", "🥉 "][s.days.filter((d) => count(d) > c).length] || "" : ""}{s.names[i]}{i === me && <span className="you">YOU</span>}</span>
               <span className="mini">{t ? `${t[2]} ${t[1]} · ` : ""}{fmt(3 * sum(s.days[i]))} reps</span>

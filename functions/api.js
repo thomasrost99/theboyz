@@ -85,5 +85,7 @@ export async function onRequest(ctx) {
     const o = (sess[r.i][r.day] ||= { push: 0, sit: 0, pull: 0, last: null });
     o[r.ex] += r.n; o.last = [r.ex, r.n];
   }
-  return json({ names: NAMES, days, logs, sess, hasPin: await hasPins(env) });
+  const av = NAMES.map(() => 0); // current profile photo id per person (0 = the original avatar file)
+  for (const r of (await D.prepare("SELECT i,id FROM avatar_cur").all()).results) av[r.i] = r.id;
+  return json({ names: NAMES, days, logs, sess, av, hasPin: await hasPins(env) });
 }

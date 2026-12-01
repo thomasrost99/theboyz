@@ -1,7 +1,7 @@
 // Shrinks a phone photo to a JPEG of about 300 KB (max 1280 px on the long side) before upload.
 // Android quirks handled: older Chrome/WebView throw on createImageBitmap's imageOrientation "from-image",
 // pickers can hand over files with an empty or odd MIME type, and some decoders only work through <img>.
-async function decode(file) {
+export async function decode(file) {
   try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch {}
   try { return await createImageBitmap(file); } catch {} // browsers apply EXIF orientation by default
   const url = URL.createObjectURL(file); // last resort: plain <img>

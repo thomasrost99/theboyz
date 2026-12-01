@@ -31,7 +31,7 @@ before(async () => {
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   port = srv.address().port;
-  for (const f of ["api", "auth", "push", "messages", "beer"]) mod[f] = await import(`../functions/${f}.js`);
+  for (const f of ["api", "auth", "push", "messages", "beer", "avatar"]) mod[f] = await import(`../functions/${f}.js`);
   mod.pushdb = await import("../functions/lib/pushdb.js");
 });
 after(async () => { srv?.close(); await proxy?.dispose(); });
@@ -195,4 +195,59 @@ test("reactions: any single emoji works, text and multiples are rejected, old em
   const r = await j("messages", { react: { id, emoji: "😢" } }, tokens[1]); // tap again: removed
   assert.ok(!feedRe(r)["😢"]?.length && feedRe(r)["🥹"].includes(1));
   got = []; await flush(); assert.equal(got.length, 0);
+});
+
+// Profile photos. Each history entry records who uploaded it; nobody uploads for themselves; you may pick your own current photo only
+// from entries somebody else uploaded (or the seeded originals).
+const jpeg = (n) => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 200 }, (_, k) => (k + n) % 256)])], { type: "image/jpeg" });
+const upload = async (target, token, { full = jpeg(1), thumb = jpeg(2) } = {}) => {
+  const f = new FormData(); f.append("target", String(target)); f.append("full", full, "full.jpg"); f.append("thumb", thumb, "thumb.jpg");
+  const r = await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar", { method: "POST", headers: token ? { authorization: "Bearer " + token } : {}, body: f })));
+  return { status: r.status, body: await r.json() };
+};
+const setAv = async (target, id, token) => j("avatar", { action: "set", target, id }, token);
+const listAv = async (i) => (await (await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar?list=" + i)))).json());
+
+test("avatars: friends upload for you, never yourself; each entry keeps its uploader and nothing is deleted", { skip }, async () => {
+  assert.equal((await upload(1, null)).status, 401);
+  assert.equal((await upload(1, tokens[1])).status, 403); // Hayden can't upload for himself
+  const a = await upload(1, tokens[2]); assert.equal(a.status, 200); // Rob uploads for Hayden
+  const b = await upload(1, tokens[0]); assert.equal(b.status, 200); // Tommy uploads for Hayden: becomes current
+  let l = await listAv(1);
+  assert.equal(l.cur, b.body.cur); assert.deepEqual(l.items.map((x) => [x.id, x.by]), [[b.body.cur, 0], [a.body.cur, 2]]); // newest first, uploader kept
+  assert.equal((await j("api", {}, tokens[0])).body.av[1], b.body.cur); // the home screen sees the current id
+  // Hayden may pick Rob's photo for himself, since a friend uploaded it
+  assert.equal((await setAv(1, a.body.cur, tokens[1])).status, 200);
+  assert.equal((await listAv(1)).cur, a.body.cur);
+  // anyone may pick for someone else; history is untouched
+  assert.equal((await setAv(1, b.body.cur, tokens[3])).status, 200);
+  l = await listAv(1); assert.equal(l.cur, b.body.cur); assert.equal(l.items.length, 2);
+  // an entry Hayden uploaded himself (legacy/forged row) can't be picked by him, but others can
+  const mineRow = await env.DB.prepare("INSERT INTO avatars(i,full,thumb,ts,by) VALUES(1,?,?,?,1)").bind([0xff, 0xd8, 1], [0xff, 0xd8, 1], Date.now()).run();
+  assert.equal((await setAv(1, mineRow.meta.last_row_id, tokens[1])).status, 403);
+  assert.equal((await setAv(1, mineRow.meta.last_row_id, tokens[2])).status, 200);
+  // a seeded original (by -1) is selectable by its owner
+  const seeded = await env.DB.prepare("INSERT INTO avatars(i,full,thumb,ts,by) VALUES(0,?,?,?,-1)").bind([0xff, 0xd8, 1], [0xff, 0xd8, 1], 1).run();
+  assert.equal((await setAv(0, seeded.meta.last_row_id, tokens[0])).status, 200);
+  // an id that belongs to someone else's history, bad action, bad target, signed out
+  assert.equal((await setAv(0, a.body.cur, tokens[0])).status, 400);
+  assert.equal((await j("avatar", { action: "nope", target: 1, id: a.body.cur }, tokens[2])).status, 400);
+  assert.equal((await setAv(9, 1, tokens[2])).status, 400);
+  assert.equal((await setAv(1, a.body.cur, null)).status, 401);
+});
+
+test("avatars: uploads are validated (JPEG only, size limits) and images are served immutable", { skip }, async () => {
+  const notJpeg = new Blob([new Uint8Array(300).fill(7)], { type: "image/jpeg" });
+  assert.equal((await upload(1, tokens[2], { full: notJpeg })).status, 415);
+  assert.equal((await upload(1, tokens[2], { thumb: new Blob([new Uint8Array([0xff, 0xd8, 0xff, ...new Uint8Array(160000)])]) })).status, 413);
+  assert.equal((await upload(1, tokens[2], { full: new Blob([new Uint8Array([0xff, 0xd8, 0xff, ...new Uint8Array(460000)])]) })).status, 413);
+  const f = new FormData(); f.append("target", "1");
+  assert.equal((await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar", { method: "POST", headers: { authorization: "Bearer " + tokens[2] }, body: f })))).status, 400); // no files
+  const ok = await upload(1, tokens[2]);
+  const t = await mod.avatar.onRequest(ctxFor(new Request(`http://x/avatar?id=${ok.body.cur}&t=thumb`)));
+  assert.equal(t.status, 200); assert.equal(t.headers.get("content-type"), "image/jpeg"); assert.match(t.headers.get("cache-control"), /immutable/);
+  const bytes = new Uint8Array(await t.arrayBuffer()); assert.equal(bytes[0], 0xff); assert.equal(bytes[1], 0xd8);
+  assert.equal((await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar?id=999999")))).status, 404);
+  assert.equal((await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar?list=7")))).status, 400);
+  got = []; await flush(); assert.equal(got.length, 0); // no notifications from photo changes
 });
