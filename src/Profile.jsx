@@ -12,7 +12,7 @@ export default function Profile({ i, names, me, tok, onClose, onChanged, say }) 
   const load = () => fetch("/avatar?list=" + i).then((r) => r.json()).then((x) => { setD(x); setView((v) => (v && x.items.some((it) => it.id === v) ? v : x.cur)); }).catch(() => {});
   useEffect(() => { load(); }, [i]);
   useEffect(() => { const k = (e) => e.key === "Escape" && !file && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [file]);
-  const [sure, setSure] = useState(null); // photo id waiting for the delete confirm tap (Tommy only)
+  const [sure, setSure] = useState(null); // photo id waiting for the delete confirm tap
   const hdr = { authorization: "Bearer " + tok };
   const done = (m) => { say?.(m); load(); onChanged?.(); };
   const choose = async (it) => {

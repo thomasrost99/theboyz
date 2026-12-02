@@ -1,4 +1,4 @@
-// Profile photos. One current photo per person, and every photo ever set is kept in that person's history (never deleted).
+// Profile photos. One current photo per person, and every photo ever set is kept in that person's history.
 // RULES (enforced here by the signed-in person, not just hidden in the UI). Every history entry records who uploaded it (`by`;
 // -1 = the original avatar files, seeded). A new upload (multipart: target, full, thumb, as JPEG) is only for OTHER people:
 // you can never upload a photo for yourself. Picking a photo from a person's history (JSON {action:"set", target, id}) is allowed for
