@@ -5,7 +5,9 @@
 // anyone, and for yourself too, but only an entry somebody else uploaded (or a seeded one), never one you uploaded.
 //   GET ?id=N&t=thumb|full   the JPEG (immutable, so cached hard)
 //   GET ?list=i              { cur, items:[{id,ts,by}] } newest first; seeds the old avatar files as the first history entry
-// The home screen gets each person's current id from /api (`av`).
+// Photo management: {action:"delete", target, id} removes an entry for good; the current photo falls back to the newest remaining one, or
+// to the plain initial (cur = -1) when none are left, and seeding never brings the originals back.
+// The home screen gets each person's current id from /api (`av`: 0 = original file not yet seeded, -1 = placeholder).
 import { json, who, NAMES } from "./lib/auth.js";
 import { db } from "./lib/db.js";
 
@@ -17,7 +19,7 @@ const bytes = (u8) => [...u8]; // D1 takes BLOBs as arrays, like photo.js
 // The files that were the avatars before this feature become each person's first history entry (Rob's tall photo is the full
 // version of his head-and-shoulders thumbnail).
 async function seed(D, env, url, i) {
-  if (await D.prepare("SELECT 1 x FROM avatars WHERE i=?").bind(i).first() || !env.ASSETS) return;
+  if (!env.ASSETS || await D.prepare("SELECT 1 x FROM avatar_cur WHERE i=?").bind(i).first() || await D.prepare("SELECT 1 x FROM avatars WHERE i=?").bind(i).first()) return;
   const get = async (f) => new Uint8Array(await (await env.ASSETS.fetch(new URL("/avatars/" + f, url))).arrayBuffer());
   const thumb = await get(SLUG[i] + ".jpg"), full = i === 2 ? await get("rob-full.jpg") : thumb;
   if (!isJpeg(thumb) || !isJpeg(full)) return;
@@ -54,6 +56,19 @@ export async function onRequest({ request, env }) {
   if (!(target >= 0 && target < 4)) return json({ error: "target" }, 400);
   if (isForm && target === me) return json({ error: "You can't upload a photo for yourself" }, 403);
   await seed(D, env, request.url, target);
+  if (!isForm && body.action === "delete") { // photo management
+    if (me !== 0) return new Response("Not found", { status: 404 }); // same as an unknown route
+    const id = +body.id;
+    if (!(await D.prepare("SELECT 1 x FROM avatars WHERE id=? AND i=?").bind(id, target).first())) return json({ error: "id" }, 400);
+    await D.prepare("DELETE FROM avatars WHERE id=? AND i=?").bind(id, target).run();
+    const cur = await D.prepare("SELECT id FROM avatar_cur WHERE i=?").bind(target).first();
+    let now = cur?.id || 0;
+    if (!cur || cur.id === id) { // it was the current photo: newest remaining, else the placeholder
+      now = (await D.prepare("SELECT MAX(id) m FROM avatars WHERE i=?").bind(target).first()).m || -1;
+      await D.prepare("INSERT OR REPLACE INTO avatar_cur(i,id) VALUES(?,?)").bind(target, now).run();
+    }
+    return json({ ok: true, cur: now });
+  }
   if (!isForm) { // pick one of their earlier photos as the current one
     const id = +body.id;
     const row = body.action === "set" ? await D.prepare("SELECT by FROM avatars WHERE id=? AND i=?").bind(id, target).first() : null;

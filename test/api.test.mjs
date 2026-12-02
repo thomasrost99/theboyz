@@ -251,3 +251,25 @@ test("avatars: uploads are validated (JPEG only, size limits) and images are ser
   assert.equal((await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar?list=7")))).status, 400);
   got = []; await flush(); assert.equal(got.length, 0); // no notifications from photo changes
 });
+
+test("avatars: photo management: the current one falls back to the newest left, then to the placeholder; originals aren't re-seeded", { skip }, async () => {
+  const D = env.DB;
+  const del = (target, id, token) => j("avatar", { action: "delete", target, id }, token);
+  const a = (await upload(3, tokens[0])).body.cur, b = (await upload(3, tokens[1])).body.cur, c = (await upload(3, tokens[2])).body.cur; // Jack's photos; c is current
+  for (const t of [1, 2, 3]) assert.equal((await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar", { method: "POST", headers: { authorization: "Bearer " + tokens[t] }, body: JSON.stringify({ action: "delete", target: 3, id: b }) })))).status, 404, "person " + t); // plain 404, no explanation
+  assert.equal((await del(3, b, null)).status, 401);
+  assert.equal((await D.prepare("SELECT COUNT(*) n FROM avatars WHERE i=3").first()).n, 3); // nothing was removed
+  assert.equal((await del(2, b, tokens[0])).status, 400); // wrong person's id
+  assert.equal((await del(3, b, tokens[0])).status, 200); // a non-current photo
+  assert.equal((await listAv(3)).cur, c); assert.deepEqual((await listAv(3)).items.map((x) => x.id), [c, a]);
+  const r = await del(3, c, tokens[0]); // the current one: falls back to the newest remaining
+  assert.equal(r.body.cur, a); assert.equal((await listAv(3)).cur, a);
+  assert.equal((await D.prepare("SELECT COUNT(*) n FROM avatars WHERE id IN (?,?)").bind(b, c).first()).n, 0); // thumb and full are gone for good
+  assert.equal((await mod.avatar.onRequest(ctxFor(new Request(`http://x/avatar?id=${c}&t=full`)))).status, 404);
+  assert.equal((await del(3, a, tokens[0])).body.cur, -1); // none left: placeholder
+  assert.equal((await j("api", {}, tokens[0])).body.av[3], -1);
+  assert.deepEqual(await listAv(3), { cur: -1, items: [] }); // viewing doesn't bring an original back
+  assert.equal((await upload(3, tokens[1])).status, 200); // a friend can add a new one afterwards
+  // nobody uploads for themselves
+  assert.equal((await upload(0, tokens[0])).status, 403);
+});

@@ -285,3 +285,6 @@ button.add.rep{background:linear-gradient(135deg,#7c5cff66,#22d3ee55)}
 .crzoom{display:flex;align-items:center;gap:10px;width:100%;color:var(--mut);font-size:13px}.crzoom input{flex:1}
 .crbox .sw{width:100%}.crbox .nrow{width:100%;display:flex;gap:8px}.crbox .nrow button{flex:1}
 .card .who .mini{font-size:12px}.card .who .mini.streakline{font-size:12px}
+.pwrap{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+.pdel{border:0;background:#ff5c7a22;color:#ff8fa8;font-size:11px;font-weight:700;border-radius:10px;padding:5px 10px;min-height:28px}.pdel.sure{background:#ff3b5c;color:#fff}
+.pnone{width:200px;height:200px;border-radius:50%;background:var(--card);color:var(--mut);font-size:80px;font-weight:800;display:flex;align-items:center;justify-content:center}
