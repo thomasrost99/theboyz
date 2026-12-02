@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 // Board reactions, iMessage-tapback style: tap or long-press a message to get a small floating bar; the reactions already on a
 // message are small chips under it (mine highlighted, tap to add or remove yours). The server still accepts the two retired emoji
 // (😢 🙏) so older reactions keep showing as chips and can be removed; they just are not in the bar any more.
-export const SET = [["❤️", "Love"], ["👍", "Like"], ["😂", "Haha"], ["🔥", "Fire"], ["💪", "Strong"], ["😮", "Wow"]];
+export const SET = [["⬆️", "Upvote"], ["❤️", "Love"], ["👍", "Like"], ["😂", "Haha"], ["🔥", "Fire"], ["💪", "Strong"]];
 const NAME = { "😢": "Sad", "🙏": "Thanks" };
 
 export function Chips({ m, names, me, react }) {
@@ -27,7 +27,7 @@ export function Chips({ m, names, me, react }) {
 
 // "+" opens this bottom sheet: one scrollable grid of popular emoji (all Unicode 12 or older, so no phone shows a missing-glyph box),
 // plus the last few you used (kept on this phone). Plain emoji characters, so each phone draws its own. Tap outside or swipe down to close.
-const MORE = "😀😁😂🤣😅😊😍🥰😘😎🤩🤔😏😴😭😢😡🤯😱🥳🙄😬🤗🥺🤮😈💀🤡💩 👍👎👏🙌🙏💪👊✌️🤞🤝👀 ❤️🧡💛💚💙💜🖤💔💯 🔥⚡✨🎉🎊🏆🥇💥🚀👑💸🎯🏋️ 🍺🍻🍕🍔🍟🌮🍗🥩🍩☕".replace(/ /g, "");
+const MORE = "⬆️😀😁😂🤣😅😊😍🥰😘😎🤩🤔😏😴😭😢😡🤯😱🥳🙄😬🤗🥺🤮😈💀🤡💩 👍👎👏🙌🙏💪👊✌️🤞🤝👀 ❤️🧡💛💚💙💜🖤💔💯 🔥⚡✨🎉🎊🏆🥇💥🚀👑💸🎯🏋️ 🍺🍻🍕🍔🍟🌮🍗🥩🍩☕".replace(/ /g, "");
 const seg = new Intl.Segmenter();
 export const MORE_LIST = [...seg.segment(MORE)].map((x) => x.segment);
 const RK = "recentEmoji";
