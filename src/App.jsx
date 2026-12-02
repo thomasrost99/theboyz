@@ -235,7 +235,13 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [me, setMe] = useState(getMe);
   const [sheet, setSheet] = useState(null);
-  const [profile, setProfile] = useState(null); // person whose profile-photo sheet is open
+  const [profile, setProfile] = useState(null); // { i, id }: person whose profile sheet is open, and the photo that was showing when it opened
+  const [hist, setHist] = useState(null); // each person's photo ids, for the display rotation (refreshed once a minute and when anyone's photo changes)
+  const avKey = (s?.av || []).join(",");
+  useEffect(() => {
+    const load = () => fetch("/avatar?ids=1").then((r) => r.json()).then((d) => setHist(d.ids)).catch(() => {});
+    load(); const t = setInterval(load, 60000); return () => clearInterval(t);
+  }, [avKey]);
   const [pp, setPp] = useState(null); // day whose "add a photo?" card is showing (only right after you check it off)
   // One view: null = home, 0..3 = a person's page, "stats". History rule: home -> sub-page pushes ONE entry;
   // sub-page -> sub-page replaces it; back (swipe or button) always lands on home. A deep link gets a home entry below it.
@@ -305,7 +311,7 @@ export default function App() {
     <>
       <div className="blobs"><i /><i /><i /></div>
       <div className="wrap">{kids}</div>
-      {profile !== null && s && me !== null && <Profile i={profile} names={s.names} me={me} tok={tok()} onClose={() => setProfile(null)} onChanged={refresh} say={setToast} />}
+      {profile !== null && s && me !== null && <Profile i={profile.i} start={profile.id} names={s.names} me={me} tok={tok()} onClose={() => setProfile(null)} onChanged={refresh} say={setToast} />}
       {toast && <div className="toast" key={toast}>{toast}</div>}
     </>
   );
@@ -395,7 +401,7 @@ export default function App() {
     </>);
   }
 
-  if (view === "beer") return shell(<Beer names={s.names} me={me} av={s.av} onAvatar={setProfile} authed={authed} lost={lost} onBack={() => go(null)} />);
+  if (view === "beer") return shell(<Beer names={s.names} me={me} av={s.av} onAvatar={(i, id) => setProfile({ i, id })} ids={hist} pausedFor={profile?.i} authed={authed} lost={lost} onBack={() => go(null)} />);
 
   if (stats) return shell(<Stats s={s} me={me} onBack={() => go(null)} onOpen={(i) => go(i)} />);
 
@@ -419,7 +425,7 @@ export default function App() {
       return (
         <div className={"card" + (i === me ? " mine" : "")} key={i} style={{ animationDelay: rank * 70 + "ms" }} onClick={() => go(i)}>
           <div className="top">
-            <div className="pring"><Ring pct={c} size={96} /><Avatar i={i} av={s.av} name={s.names[i]} className="pav" onOpen={setProfile} /></div>
+            <div className="pring"><Ring pct={c} size={96} /><Avatar i={i} av={s.av} ids={hist} paused={profile?.i === i} name={s.names[i]} className="pav" onOpen={(k, id) => setProfile({ i: k, id })} /></div>
             <div className="who">
               <span className="name">{c > 0 ? ["👑 ", "🥈 ", "🥉 "][s.days.filter((d) => count(d) > c).length] || "" : ""}{s.names[i]}{i === me && <span className="you">YOU</span>}</span>
               <span className="mini">{t ? `${t[2]} ${t[1]} · ` : ""}{fmt(3 * sum(s.days[i]))} reps</span>

@@ -4,6 +4,7 @@
 // you can never upload a photo for yourself. Picking a photo from a person's history (JSON {action:"set", target, id}) is allowed for
 // anyone, and for yourself too, but only an entry somebody else uploaded (or a seeded one), never one you uploaded.
 //   GET ?id=N&t=thumb|full   the JPEG (immutable, so cached hard)
+//   GET ?ids=1               { ids: [[id, ...] per person, newest first] } for the display rotation (no images, no seeding)
 //   GET ?list=i              { cur, items:[{id,ts,by}] } newest first; seeds the old avatar files as the first history entry
 // Photo management: {action:"delete", target, id} removes an entry for good; the current photo falls back to the newest remaining one, or
 // to the plain initial (cur = -1) when none are left, and seeding never brings the originals back.
@@ -38,6 +39,11 @@ export async function onRequest({ request, env }) {
       const r = await D.prepare(`SELECT ${col} d FROM avatars WHERE id=?`).bind(id).first();
       if (!r?.d) return new Response("none", { status: 404 });
       return new Response(new Uint8Array(r.d), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+    }
+    if (u.searchParams.get("ids")) {
+      const ids = NAMES.map(() => []);
+      for (const r of (await D.prepare("SELECT id,i FROM avatars ORDER BY id DESC").all()).results) ids[r.i]?.push(r.id);
+      return json({ ids });
     }
     const i = parseInt(u.searchParams.get("list"), 10);
     if (!(i >= 0 && i < 4)) return json({ error: "bad" }, 400);

@@ -34,7 +34,7 @@ function Confirm({ step, total, onYes, onNo }) {
 
 // Beer tab. Everyone sees everyone's counts; only the signed-in person's own card has the + and undo.
 // Only Jack (3), when he adds his own beer, gets a random insult popup (never the same one twice in a row).
-export default function Beer({ names, me, av, onAvatar, authed, lost, onBack }) {
+export default function Beer({ names, me, av, ids, pausedFor, onAvatar, authed, lost, onBack }) {
   const [d, setD] = useState(null);
   const [bump, setBump] = useState({}); // person -> counter for re-triggering the pop animation
   const [insult, setInsult] = useState(null);
@@ -97,7 +97,7 @@ export default function Beer({ names, me, av, onAvatar, authed, lost, onBack }) 
         const mine = i === me;
         return (
           <div key={i} className={"beercard" + (mine ? " mine" : "") + " herocard"} style={{ "--pc": COLORS[i] }}>
-            <div className="bname"><Avatar i={i} av={av} name={names[i]} onOpen={onAvatar} />{names[i]}{mine && <span className="you">YOU</span>}</div>
+            <div className="bname"><Avatar i={i} av={av} ids={ids} paused={pausedFor === i} name={names[i]} onOpen={onAvatar} />{names[i]}{mine && <span className="you">YOU</span>}</div>
             <div className="bnums">
               <div className="bbig"><b key={bump[i] || 0} className="bpop">{d.total[i]}</b><span>total</span></div>
               <div className="bbig small"><b>{d.today[i]}</b><span>today</span></div>

@@ -273,3 +273,11 @@ test("avatars: photo management: the current one falls back to the newest left, 
   // nobody uploads for themselves
   assert.equal((await upload(0, tokens[0])).status, 403);
 });
+
+test("avatars: the id list for the display rotation is newest first per person and carries no images", { skip }, async () => {
+  const r = await mod.avatar.onRequest(ctxFor(new Request("http://x/avatar?ids=1")));
+  const d = await r.json();
+  assert.equal(d.ids.length, 4);
+  for (const l of d.ids) assert.deepEqual(l, [...l].sort((a, b) => b - a));
+  assert.ok(d.ids[1].length >= 2);
+});

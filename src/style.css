@@ -288,3 +288,10 @@ button.add.rep{background:linear-gradient(135deg,#7c5cff66,#22d3ee55)}
 .pwrap{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
 .pdel{border:0;background:#ff5c7a22;color:#ff8fa8;font-size:11px;font-weight:700;border-radius:10px;padding:5px 10px;min-height:28px}.pdel.sure{background:#ff3b5c;color:#fff}
 .pnone{width:200px;height:200px;border-radius:50%;background:var(--card);color:var(--mut);font-size:80px;font-weight:800;display:flex;align-items:center;justify-content:center}
+/* Rotating profile photo: two stacked images crossfading with opacity only (GPU friendly); the ring and border stay put */
+.cyc{position:relative;overflow:hidden}.cyc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;opacity:0;transition:opacity .7s ease;will-change:opacity;pointer-events:none;-webkit-user-drag:none}
+.cyc img.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.cyc img{transition:none}}
+.pcycle{position:relative}.pcycle img{position:absolute;inset:0;margin:auto;max-width:100%;max-height:44dvh;border-radius:22px;object-fit:contain;opacity:0;transition:opacity .7s ease;will-change:opacity}.pcycle img.on{opacity:1}
+.pav.cyc{position:absolute}
+.pbig{height:44dvh;align-items:center}.pbig img{max-height:44dvh}.pcycle img{inset:0;margin:auto}
