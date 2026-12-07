@@ -266,7 +266,7 @@ button.add.rep{background:linear-gradient(135deg,#7c5cff66,#22d3ee55)}
 
 /* Profile photos: home cards, profile sheet, cropper */
 .pring{position:relative;width:96px;height:96px;flex:none}.pring .ring{position:absolute;inset:0}
-.pav{position:absolute;left:12px;top:12px;width:72px;height:72px;border-radius:50%;object-fit:cover;background:var(--pc);color:#0f1226;font-style:normal;font-weight:800;font-size:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px #0008}
+.pav{position:absolute;left:16px;top:16px;width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--pc);color:#0f1226;font-style:normal;font-weight:800;font-size:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px #0008}
 .bav.tap,.pav.tap{cursor:pointer}
 .psheet{max-height:86dvh}
 .pbig{display:flex;justify-content:center}.pbig img{max-width:100%;max-height:44dvh;border-radius:22px;object-fit:contain;background:#0b0f26;box-shadow:0 6px 24px #0008}

@@ -101,6 +101,20 @@ function Login({ names, hasPin, onDone }) {
   );
 }
 
+const GOAL = 3 * (100 * 101) / 2; // total reps over the whole challenge: 3 exercises x (1+2+...+100) = 15,150
+
+// Smaller concentric ring inside the day ring: total reps so far against GOAL.
+function RepRing({ reps, size = 96 }) {
+  const r = 35, C = 2 * Math.PI * r, pct = Math.min(1, reps / GOAL);
+  return (
+    <svg width={size} height={size} className="ring repring" aria-hidden="true">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#ffffff18" strokeWidth="4" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#ffd34d" strokeWidth="4" strokeLinecap="round"
+        strokeDasharray={C} strokeDashoffset={C * (1 - pct)} transform={`rotate(-90 ${size / 2} ${size / 2})`} className="ringfg" />
+    </svg>
+  );
+}
+
 function Ring({ pct, size = 64 }) {
   const r = (size - 10) / 2, C = 2 * Math.PI * r;
   return (
@@ -425,7 +439,7 @@ export default function App() {
       return (
         <div className={"card" + (i === me ? " mine" : "")} key={i} style={{ animationDelay: rank * 70 + "ms" }} onClick={() => go(i)}>
           <div className="top">
-            <div className="pring"><Ring pct={c} size={96} /><Avatar i={i} av={s.av} ids={hist} paused={profile?.i === i} name={s.names[i]} className="pav" onOpen={(k, id) => setProfile({ i: k, id })} /></div>
+            <div className="pring" title={`${fmt(3 * sum(s.days[i]))} of ${fmt(GOAL)} total reps`}><Ring pct={c} size={96} /><RepRing reps={3 * sum(s.days[i])} /><Avatar i={i} av={s.av} ids={hist} paused={profile?.i === i} name={s.names[i]} className="pav" onOpen={(k, id) => setProfile({ i: k, id })} /></div>
             <div className="who">
               <span className="name">{c > 0 ? ["👑 ", "🥈 ", "🥉 "][s.days.filter((d) => count(d) > c).length] || "" : ""}{s.names[i]}{i === me && <span className="you">YOU</span>}</span>
               <span className="mini">{t ? `${t[2]} ${t[1]} · ` : ""}{fmt(3 * sum(s.days[i]))} reps</span>
