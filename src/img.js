@@ -1,7 +1,18 @@
 // Shrinks a phone photo to a JPEG of about 300 KB (max 1280 px on the long side) before upload.
 // Android quirks handled: older Chrome/WebView throw on createImageBitmap's imageOrientation "from-image",
 // pickers can hand over files with an empty or odd MIME type, and some decoders only work through <img>.
+// HEIC/HEIF (iPhone default) can't be decoded by Android or desktop Chrome, so convert it to JPEG in the browser first.
+// The converter is big, so it's only downloaded when a HEIC file is actually picked.
+export function isHeic(file) {
+  return /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name || "");
+}
+async function toJpeg(file) {
+  const { heicTo } = await import("heic-to");
+  return heicTo({ blob: file, type: "image/jpeg", quality: 0.9 });
+}
+
 export async function decode(file) {
+  if (isHeic(file)) file = await toJpeg(file);
   try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch {}
   try { return await createImageBitmap(file); } catch {} // browsers apply EXIF orientation by default
   const url = URL.createObjectURL(file); // last resort: plain <img>
@@ -14,7 +25,6 @@ export async function decode(file) {
 }
 
 export async function compress(file, maxBytes = 300000) {
-  if (/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name || "")) throw new Error("HEIC photos aren't supported, set the camera to JPEG or pick another");
   let bmp;
   try { bmp = await decode(file); } catch { throw new Error("Couldn't read that photo, try another"); }
   const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
