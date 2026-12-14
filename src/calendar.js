@@ -47,6 +47,9 @@ export function calendarStats(days, logs, now = Date.now()) {
   const count = days.filter(Boolean).length;
   const next = days.indexOf(false) + 1; // first unfinished day, 0 when all 100 are done
   const atRisk = streak > 0 && !doneToday && count < TARGET_DAYS;
+  // Card tint on the home page: "done" (finished today, or all 100 done), "risk" (not today, but yesterday), "missed" (neither),
+  // "none" (Day 1 of the challenge: no yesterday exists yet, so nothing to flag).
+  const status = doneToday || count >= TARGET_DAYS ? "done" : C <= 1 ? "none" : set.has(C - 1) ? "risk" : "missed";
   const cum = (c) => done.reduce((t, x) => (x.c <= c ? t + x.day : t), 0); // reps of one exercise finished by the end of calendar day c
   const skipped = Math.max(0, L - count); // calendar days passed minus days finished = days behind the shared plan (catching up makes them up)
   // line of "you by calendar day" up to the last finished calendar day
@@ -54,7 +57,7 @@ export function calendarStats(days, logs, now = Date.now()) {
   const line = [[0, 0]];
   for (let c = 1; c <= upto; c++) line.push([c, cum(c)]);
   const tot = cum(L);
-  return { start, date, set, C, L, doneToday, streak, best, atRisk, count, next, skipped, line, tot, behind: plan(Math.min(L, 100)) - tot, estimate: estimate({ done, L, count }) };
+  return { start, date, set, C, L, doneToday, status, streak, best, atRisk, count, next, skipped, line, tot, behind: plan(Math.min(L, 100)) - tot, estimate: estimate({ done, L, count }) };
 }
 
 // Estimated finish from the person's own rest rate: skipped days / calendar days over the whole history, or only the last 30

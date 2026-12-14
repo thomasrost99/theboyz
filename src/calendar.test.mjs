@@ -131,3 +131,17 @@ test("projection ends at all 100 days on the estimated finish day and never decr
   for (let i = 1; i < pr.length; i++) assert.ok(pr[i][1] >= pr[i - 1][1] && pr[i][0] > pr[i - 1][0]);
   assert.deepEqual(projection(person(seq(1, 5)).days, calendarStats(person(seq(1, 5)).days, person(seq(1, 5)).logs, at(5, 20))), []);
 });
+
+test("card status: done today, at risk (yesterday only), missed, new user, day one, rollover", () => {
+  const now = at(10, 15);
+  const st = (cals, t = now) => { const p = person(cals); return calendarStats(p.days, p.logs, t).status; };
+  assert.equal(st(seq(1, 10)), "done");
+  assert.equal(st(seq(1, 9)), "risk");
+  assert.equal(st(seq(1, 8)), "missed");
+  assert.equal(st([1, 2, 3, 4, 5, 6, 7, 8, 10]), "done");      // done today but missed yesterday: unchanged
+  assert.equal(st([]), "missed");                              // brand-new user, challenge underway
+  assert.equal(st([], at(1, 9)), "none");                      // Day 1: no yesterday yet
+  assert.equal(st(seq(1, 9), at(10, 0) + 60000), "risk");      // just after midnight
+  assert.equal(st(seq(1, 9), at(11, 0) + 60000), "missed");    // rolled over: yesterday is now day 10, which he skipped
+  assert.equal(st(seq(1, 10), at(11, 0) + 60000), "risk");
+});

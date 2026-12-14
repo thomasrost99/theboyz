@@ -435,9 +435,9 @@ export default function App() {
       <div className="meline">You're <b>{s.names[me]}</b> · <a onClick={signOut}>sign out</a></div>
     </div>
     {order.map((i, rank) => {
-      const c = count(s.days[i]), t = title(c);
+      const c = count(s.days[i]), t = title(c), st = calendarStats(s.days[i], s.logs?.[i] || {}).status;
       return (
-        <div className={"card" + (i === me ? " mine" : "")} key={i} style={{ animationDelay: rank * 70 + "ms" }} onClick={() => go(i)}>
+        <div className={"card" + (i === me ? " mine" : "") + (st === "risk" || st === "missed" ? " " + st : "")} key={i} style={{ animationDelay: rank * 70 + "ms" }} onClick={() => go(i)}>
           <div className="top">
             <div className="pring" title={`${fmt(3 * sum(s.days[i]))} of ${fmt(GOAL)} total reps`}><Ring pct={c} size={96} /><RepRing reps={3 * sum(s.days[i])} /><Avatar i={i} av={s.av} ids={hist} paused={profile?.i === i} name={s.names[i]} className="pav" onOpen={(k, id) => setProfile({ i: k, id })} /></div>
             <div className="who">
