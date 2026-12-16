@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test src/share.test.mjs src/calendar.test.mjs src/cycle.test.mjs test/emoji.test.mjs test/push.test.mjs test/api.test.mjs"
+    "test": "node --test src/share.test.mjs src/calendar.test.mjs src/cycle.test.mjs src/sync.test.mjs test/emoji.test.mjs test/push.test.mjs test/api.test.mjs"
   },
   "dependencies": {
     "heic-to": "^1.6.7",

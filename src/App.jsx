@@ -14,6 +14,7 @@ import { calendarStats } from "./calendar.js";
 import { leavePush } from "./push.js";
 import PhotoPrompt, { seen, markSeen } from "./PhotoPrompt.jsx";
 import { useScrollLock } from "./lock.js";
+import { beginWrite, endWrite, beginRead, readOk } from "./sync.js";
 import { holdPhoto, getHeld, dropHeld, heldDays } from "./held.js";
 
 const MILES = [
@@ -32,6 +33,16 @@ const call = async (body) => {
   const r = await fetch("/api", body ? authed(body) : {});
   if (r.status === 401) { lost(); return null; }
   return r.json();
+};
+// Read the server (a poll or refresh) and apply it only if no tap has happened since it was asked for.
+const readInto = (set) => { const e = beginRead(); return call().then((d) => { if (d && readOk(e)) set(d); }); };
+// Send one change; apply its reply only if it is the newest word. Returns the reply (or null) either way.
+const writeInto = async (body, set) => {
+  beginWrite();
+  let d = null;
+  try { d = await call(body); } catch { d = null; }
+  if (endWrite() && d) set(d);
+  return d;
 };
 let chain = Promise.resolve(); // partial-progress taps go to the server one at a time
 const cheered = new Set();
@@ -294,7 +305,7 @@ export default function App() {
     setView(v); setSheet(null); window.scrollTo(0, 0);
   };
   useEffect(() => {
-    const load = () => call().then((d) => d && setS(d)).catch(() => {});
+    const load = () => readInto(setS).catch(() => {});
     load();
     const t = setInterval(load, 4000);
     return () => clearInterval(t);
@@ -310,12 +321,12 @@ export default function App() {
       if (s.logs?.[me]?.[day]?.photo) { removeHeld(day); continue; } // already has a photo (e.g. from another phone): don't overwrite
       posting.current.set(day, Date.now());
       fetch("/photo?day=" + day, { method: "POST", headers: authed({}).headers, body: blob }).then(async (r) => {
-        if (r.ok || r.status === 413 || r.status === 415) { await removeHeld(day); posting.current.delete(day); if (r.ok) { setToast(`📸 Day ${day} photo posted`); call().then((d) => d && setS(d)); } else setToast("Couldn't post the held photo, add another"); }
+        if (r.ok || r.status === 413 || r.status === 415) { await removeHeld(day); posting.current.delete(day); if (r.ok) { setToast(`📸 Day ${day} photo posted`); readInto(setS).catch(() => {}); } else setToast("Couldn't post the held photo, add another"); }
         else setTimeout(() => posting.current.delete(day), 30000);
       }).catch(() => setTimeout(() => posting.current.delete(day), 30000));
     }
   }, [s, held, me]);
-  const refresh = () => call().then((d) => d && setS(d));
+  const refresh = () => readInto(setS);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 3200); return () => clearTimeout(t); } }, [toast]);
 
   const signIn = (i, t) => { try { localStorage.setItem("me", i); localStorage.setItem("tok", t); } catch {} setMe(i); setView(null); };
@@ -350,12 +361,14 @@ export default function App() {
         navigator.vibrate?.(hit ? [30, 40, 60] : 15);
       }
       setS({ ...s, days: s.days.map((a, k) => (k === who ? a.map((v, j) => (j === day - 1 ? on : v)) : a)) });
-      call({ day, on }).then((d) => d && setS(d));
+      writeInto({ day, on }, setS).catch(() => {});
       if (!seen(me, day) && !heldRef.current[day]) setPp(day); // suggest a photo, only for a day you just checked off yourself
     };
     // Partial progress. Taps are sent one at a time so quick taps can't land out of order; the screen updates at once.
     const queue = (body) => {
+      beginWrite(); // counted from the tap, so no poll can slip in between queued taps
       chain = chain.then(() => call(body)).catch(() => null).then((nd) => {
+        const last = endWrite();
         if (!nd) return;
         if (nd.days[me][body.day - 1] && !cheered.has(me + ":" + body.day) && !s.days[me][body.day - 1]) {
           cheered.add(me + ":" + body.day);
@@ -365,7 +378,7 @@ export default function App() {
           setToast(hit ? `${hit[2]} ${hit[1]}! ${hit[0]} days done` : `Day ${body.day} done! 🎉`);
           if (!seen(me, body.day) && !heldRef.current[body.day]) setPp(body.day);
         }
-        setS(nd);
+        if (last) setS(nd);
       });
     };
     const addRep = (day, ex, n) => {
@@ -378,7 +391,7 @@ export default function App() {
     const undoRep = (day) => queue({ action: "undo", day });
     const uncheck = (day) => {
       setS({ ...s, days: s.days.map((a, k) => (k === who ? a.map((v, j) => (j === day - 1 ? false : v)) : a)) });
-      call({ day, on: false }).then((d) => d && setS(d));
+      writeInto({ day, on: false }, setS).catch(() => {});
     };
     const t = title(c), r = sum(d);
     return shell(<>
